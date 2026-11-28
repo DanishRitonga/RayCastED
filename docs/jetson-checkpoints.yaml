@@ -1,0 +1,31 @@
+# Checkpoints for the 2-backbone Jetson Orin Nano ladder (t8 edge candidate, t12 reference).
+#
+# All entries are `weights/last.pt`, the checkpoint behind every reported number
+# (AGENTS.md protocol). `best.pt` is deliberately not used: a 12-run paired sweep
+# showed it is 0.0014 bPQ worse on the genuinely held-out fold (2/12 better).
+#
+# Key = <rotation>-<backbone>. Each rotation is a distinct fold split and carries
+# its own frozen oracle, so an r1 graph cannot be reused for r2/r3:
+#   r1: train fold1 / val fold2 / test fold3
+#   r2: train fold2 / val fold3 / test fold1
+#   r3: train fold3 / val fold1 / test fold2
+#
+# Deployment consumes ONNX + .meta.json, not .pt (see docs/deploy/nulite-detr-jetson.md).
+# Export the graph from these weights on the training machine, then build the
+# TensorRT engine on the device:
+#   python -m raycasted.export.export_nulite_detr --weights <path> --validate
+#
+# Tile counts of the test splits, for eval sanity checks:
+#   fold1 2,656 | fold2 2,523 | fold3 2,722
+#
+# Held-out results (`eval_lsp`, raw nc+1 argmax, no NMS, last.pt), bPQ / mPQ:
+#   r1-t8  0.6337 / 0.4546    r1-t12  0.6372 / 0.4561
+#   r2-t8  0.6377 / 0.4621    r2-t12  0.6403 / 0.4678
+#   r3-t8  0.6306 / 0.4525    r3-t12  0.6311 / 0.4532
+
+r1-t8: output/v2/train50_thin-t8-aggressive/weights/last.pt
+r1-t12: output/v2/train52_fastvit-t12/weights/last.pt
+r2-t8: output/v2-r2/train67_cv-fold2-t8/weights/last.pt
+r2-t12: output/v2-r2/train67_cv-fold2-t12/weights/last.pt
+r3-t8: output/v2-r3/train68_cv-fold3-t8/weights/last.pt
+r3-t12: output/v2-r3/train68_cv-fold3-t12/weights/last.pt
