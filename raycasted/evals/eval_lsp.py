@@ -36,9 +36,7 @@ import re
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
-import polars as pl
 import torch
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt
@@ -46,8 +44,6 @@ from scipy.optimize import linear_sum_assignment
 from torch.utils.data import DataLoader, Subset
 
 from raycasted.data.etl.loader.raycast_dataset import RayCastTileDataset
-from raycasted.evals.eval_pannuke import load_model
-from raycasted.model.register import register_raycast_head
 
 TISSUE_NAMES = [
     'Adrenal Gland',
@@ -155,6 +151,8 @@ def _binary_pq_masked(pred_masks, gt_masks, threshold=0.5):
 
 def _decode_instance_mask(bytes_):
     """Decode a stored instance PNG into a (256, 256) bool mask."""
+    import cv2  # dense-GT only; keeps opencv out of the deploy import path
+
     arr = cv2.imdecode(np.frombuffer(bytes_, np.uint8), cv2.IMREAD_UNCHANGED)
     return arr > 127
 
@@ -168,6 +166,8 @@ class ParquetGT:
     """
 
     def __init__(self, parquet_path):
+        import polars as pl  # dense-GT only; keeps polars out of the deploy import path
+
         self.df = pl.read_parquet(parquet_path)
         self.rows = []  # indexed by roi_id (== row order)
         for row in self.df.iter_rows(named=True):
@@ -383,6 +383,8 @@ class TissueStats:
 
 def rasterize_polys_largest_first(polys, h, w, labels):
     """Historical largest-area overlap rule, retained for paired comparison."""
+    import cv2
+
     masks = []
     kept = []
     order = np.argsort([-_poly_area(p) for p in polys]) if len(polys) else []
@@ -492,9 +494,11 @@ def main():
     if args.save_predictions is not None and args.load_predictions is not None:
         ap.error('--save-predictions and --load-predictions are mutually exclusive')
 
-    register_raycast_head()
     from raycasted.data.etl.utils import constants as _const
+    from raycasted.evals.eval_pannuke import load_model
+    from raycasted.model.register import register_raycast_head
 
+    register_raycast_head()
     _const.configure_rays(64)
 
     device = torch.device('cuda' if args.device != 'cpu' else 'cpu')

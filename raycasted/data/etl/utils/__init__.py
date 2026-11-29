@@ -1,4 +1,9 @@
-from .config import ETLConfig
+"""ETL utilities: ray/annotation constants and the yaml-driven ETL config.
+
+``ETLConfig`` is resolved lazily so importing the constants (heavyweight-free,
+NumPy only) does not drag in yaml/pydantic on deploy devices.
+"""
+
 from .constants import (
     CLASS_IDX,
     CX_IDX,
@@ -37,3 +42,18 @@ __all__ = [
     'ROT_INDICES',
     'POLAR_IOU_EPS',
 ]
+
+
+def __getattr__(name: str):
+    """Lazily import ``ETLConfig`` (pulls yaml + pydantic) on first access."""
+    if name == 'ETLConfig':
+        from .config import ETLConfig
+
+        globals()['ETLConfig'] = ETLConfig
+        return ETLConfig
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
+def __dir__() -> list[str]:
+    """Include the lazily resolved name in ``dir()``."""
+    return sorted(set(globals()) | set(__all__))
