@@ -13,6 +13,7 @@ folder is the GT fold, independent of the cross-validation rotation.
 
 Run on the training machine once:
 
+    uv run python scripts/push_dataset_hf.py            # defaults to danishritonga/raycasted
     HF_REPO_ID=<user>/<repo> uv run python scripts/push_dataset_hf.py
 
 Then evaluate remotely with ``eval_lsp_deploy --checkpoint <key>`` (the fold
@@ -33,7 +34,12 @@ SPLIT_TO_FOLD = {'train': 'fold1', 'val': 'fold2', 'test': 'fold3'}
 def main():
     """Upload the transformed splits (and optionally parquets) to a HF dataset repo."""
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--repo', default=os.environ.get('HF_REPO_ID'), help='HF dataset repo id, e.g. <user>/<repo>')
+    ap.add_argument(
+        '--repo',
+        default=os.environ.get('HF_REPO_ID') or 'danishritonga/raycasted',
+        help='HF dataset repo id, e.g. <user>/<repo> '
+        '(default: HF_REPO_ID, else danishritonga/raycasted)',
+    )
     ap.add_argument(
         '--transformed-dir',
         default='output/v2/transformed',
@@ -41,8 +47,10 @@ def main():
     )
     ap.add_argument(
         '--splits',
-        default='train,val,test',
-        help='Comma-separated local split dirs to upload; they land as fold1/fold2/fold3 (default: all)',
+        default=None,
+        help='Comma-separated local split dirs to upload; they land as fold1/fold2/fold3 '
+        '(default: all tiles when no other artifact is requested, else none; '
+        'pass train,val,test to force the tiles too)',
     )
     ap.add_argument(
         '--with-parquet',
@@ -68,6 +76,9 @@ def main():
     args = ap.parse_args()
     if not args.repo:
         ap.error('--repo or HF_REPO_ID is required')
+    if args.splits is None:
+        # Uploading just reports/graphs must not walk the 7,901 tiles as a no-op.
+        args.splits = '' if (args.graphs_dir or args.results_dir or args.with_parquet) else 'train,val,test'
 
     from huggingface_hub import HfApi, create_repo
 
