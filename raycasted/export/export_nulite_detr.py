@@ -171,10 +171,32 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def _parse_checkpoints_yaml(path: str) -> dict[str, str]:
+    """Parse the simple ``key: path`` checkpoint manifest (comments allowed).
+
+    Deliberately yaml-free so the deploy path can also read it on a device
+    without PyYAML installed.
+    """
+    mapping = {}
+    for raw in Path(path).read_text().splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line or ':' not in line:
+            continue
+        key, value = line.split(':', 1)
+        if key.strip() and value.strip():
+            mapping[key.strip()] = value.strip()
+    return mapping
+
+
 def main():
     """CLI: export a NuLite-DETR checkpoint to ONNX + meta.json (+ validate)."""
     ap = argparse.ArgumentParser(description='Export NuLite-DETR checkpoint to ONNX for TensorRT')
-    ap.add_argument('--weights', required=True, help='Path to .pt checkpoint (e.g. .../weights/last.pt)')
+    ap.add_argument('--weights', help='Path to .pt checkpoint (e.g. .../weights/last.pt)')
+    ap.add_argument(
+        '--checkpoints-yaml',
+        help='Batch mode: yaml of "<key>: <weights path>" entries exported as <key>.onnx',
+    )
+    ap.add_argument('--only', help='Batch mode: comma-separated subset of keys to export')
     ap.add_argument('--output-dir', default=None, help='Output dir (default: <weights dir>/../deploy)')
     ap.add_argument('--name', default=None, help='Output basename (default: checkpoint dir name)')
     ap.add_argument('--imgsz', type=int, default=256, help='Input size (default 256, must match training crop)')
@@ -184,6 +206,51 @@ def main():
     ap.add_argument('--validate', action='store_true', help='Compare ORT vs PyTorch on CPU')
     args = ap.parse_args()
 
+    if args.checkpoints_yaml:
+        entries = _parse_checkpoints_yaml(args.checkpoints_yaml)
+        if args.only:
+            wanted = [k.strip() for k in args.only.split(',') if k.strip()]
+            unknown = [k for k in wanted if k not in entries]
+            if unknown:
+                ap.error(f'unknown checkpoint keys: {unknown}; available: {sorted(entries)}')
+            entries = {k: entries[k] for k in wanted}
+        if not entries:
+            ap.error('no checkpoints found in --checkpoints-yaml')
+        out_dir = Path(args.output_dir) if args.output_dir else Path('output/jetson-graphs')
+        out_dir.mkdir(parents=True, exist_ok=True)
+        failed = []
+        for key, weights_arg in entries.items():
+            weights = Path(weights_arg)
+            if not weights.is_file():
+                print(f'[{key}] SKIP: missing {weights}')
+                failed.append(key)
+                continue
+            onnx_path = out_dir / f'{key}.onnx'
+            print(f'[{key}] exporting {weights} -> {onnx_path} ...', flush=True)
+            meta = export_nulite_detr_onnx(
+                str(weights),
+                str(onnx_path),
+                args.imgsz,
+                args.opset,
+                dynamic_batch=not args.static_batch,
+                simplify=not args.no_simplify,
+            )
+            meta['checkpoint'] = key
+            with open(onnx_path.with_suffix('.meta.json'), 'w') as f:
+                json.dump(meta, f, indent=2)
+            if args.validate:
+                result = validate_onnx(str(onnx_path), str(weights), args.imgsz)
+                print(f'[{key}] validation: {"PASSED" if result["passed"] else "FAILED"}')
+                if not result['passed']:
+                    failed.append(key)
+                    continue
+            print(f'[{key}] done ({onnx_path.stat().st_size / 1e6:.1f} MB)')
+        if failed:
+            raise SystemExit(f'failed/skipped: {failed}')
+        return
+
+    if not args.weights:
+        ap.error('--weights or --checkpoints-yaml is required')
     weights = Path(args.weights)
     out_dir = Path(args.output_dir) if args.output_dir else weights.parent.parent / 'deploy'
     out_dir.mkdir(parents=True, exist_ok=True)

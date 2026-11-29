@@ -13,24 +13,27 @@ The ONNX graph contains the raw decoder outputs (see
     dec_polygons [B, nq, 66] normalized polygons
     dec_logits   [B, nq, nc+1] raw logits, last column = no-object
 
-Usage (x86, ONNX Runtime — parity check against eval_lsp):
-    uv run python -m raycasted.evals.eval_lsp_deploy \
-        --onnx output/v2/train52_fastvit-t12/deploy/train52_fastvit-t12.onnx \
-        --meta output/v2/train52_fastvit-t12/deploy/train52_fastvit-t12.meta.json \
-        --batch 16 --max-images 64
+Usage (Jetson, two modes):
 
-Usage (Jetson, TensorRT engine built on-device with trtexec):
-    python -m raycasted.evals.eval_lsp_deploy \
-        --engine output/v2/train52_fastvit-t12/deploy/train52_fastvit-t12.fp16.engine \
-        --batch 8 --workers 2
+    # 1) fetch a published graph and build its engine on this device
+    python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --build-engine
 
-Evaluation data always comes from HuggingFace. The transformed test tiles are
-downloaded from ``--hf-dataset`` (default: danishritonga/raycasted, layout
-``test/<tile>.npz``). By default GT is rendered from those tile annotations, so
-no parquet is downloaded. Pass ``--dense-gt`` to score against the dense fold3
-parquet instead (the ``eval_lsp`` literature protocol); it is taken from the
-tile repo when it ships one, otherwise downloaded from ``--parquet-repo``
-(default: RationAI/PanNuke).
+    # 2) evaluate any published graph (onnx) or a local engine
+    python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12
+    python -m raycasted.evals.eval_lsp_deploy --engine ~/.cache/raycasted-deploy/onnx/r2-t12.engine
+
+``--checkpoint`` resolves the rotation from the key (``r1``/``r2``/``r3``) and
+picks the genuinely held-out fold: r1 -> fold3, r2 -> fold1, r3 -> fold2.
+``--list-checkpoints`` prints the manifest.
+
+Evaluation data always comes from HuggingFace. The transformed tiles are
+downloaded from ``--hf-dataset`` (default: danishritonga/raycasted, one
+directory per fold: ``fold1/``, ``fold2/``, ``fold3/``). By default GT is
+rendered from those tile annotations, so no parquet is downloaded. Pass
+``--dense-gt`` to score against the dense parquet instead (the ``eval_lsp``
+literature protocol); it is taken from the tile repo when it ships the
+matching fold, otherwise downloaded from ``--parquet-repo`` (default:
+RationAI/PanNuke).
 """
 
 import argparse
@@ -51,10 +54,45 @@ from raycasted.evals.eval_lsp import (
     rasterize_polys,
     roi_id_from_path,
 )
-from raycasted.model.register import register_raycast_head  # noqa: F401
 
 #: Raw fold3 parquet filename as published in RationAI/PanNuke (``data/<name>``).
 PARQUET_NAME = 'fold3-00000-of-00001.parquet'
+
+#: Rotation -> genuinely held-out fold. The HF repo stores one directory per
+#: fold (``fold1/``, ``fold2/``, ``fold3/``), so the folder name is the GT fold.
+ROTATIONS = {
+    'r1': 'fold3',
+    'r2': 'fold1',
+    'r3': 'fold2',
+}
+
+#: Per-fold tile counts, used as a sanity check against the GT row count.
+EXPECTED_TILES = {'fold1': 2656, 'fold2': 2523, 'fold3': 2722}
+
+
+def rotation_of(key: str) -> str:
+    """Return the rotation prefix (``r1``/``r2``/``r3``) of a checkpoint key."""
+    rotation = key.split('-', 1)[0]
+    if rotation not in ROTATIONS:
+        raise SystemExit(f'checkpoint key {key!r} does not start with one of {sorted(ROTATIONS)}')
+    return rotation
+
+
+def load_checkpoint_manifest(path: str) -> dict[str, str]:
+    """Parse the ``<key>: <weights path>`` manifest (comments and blanks skipped).
+
+    yaml-free so the deploy path needs no PyYAML: the file only uses ``key: path``
+    lines.
+    """
+    manifest = {}
+    for raw in Path(path).read_text().splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line or ':' not in line:
+            continue
+        key, value = line.split(':', 1)
+        if key.strip() and value.strip():
+            manifest[key.strip()] = value.strip()
+    return manifest
 
 
 def decode_deploy_outputs(polys, logits, crop_size):
@@ -87,12 +125,18 @@ def decode_deploy_outputs(polys, logits, crop_size):
 # ---------------------------------------------------------------------------
 
 
-def fetch_hf_testdata(repo_id: str, cache_dir: str | None = None) -> tuple[Path, Path | None]:
-    """Download the tiles of a HF dataset repo (and its fold parquet, if any).
+def fetch_hf_testdata(
+    repo_id: str,
+    cache_dir: str | None = None,
+    fold: str = 'fold3',
+    parquet_name: str | None = None,
+) -> tuple[Path, Path | None]:
+    """Download one fold's tiles from a HF dataset repo (and its parquet, if any).
 
-    Expected layout: ``test/<tile>.npz`` plus an optional ``*.parquet`` at the
-    repo root or under ``data/``. Tile-only repos are fine (GT then comes from
-    the annotations). Repeated calls are cache hits.
+    Expected layout: ``<fold>/<roi>_<tile>.npz`` plus an optional ``*.parquet``
+    at the repo root or under ``data/``. Tile-only repos are fine (GT then comes
+    from the annotations). Only the requested fold is downloaded. Repeated
+    calls are cache hits.
     """
     from huggingface_hub import snapshot_download
 
@@ -101,18 +145,47 @@ def fetch_hf_testdata(repo_id: str, cache_dir: str | None = None) -> tuple[Path,
             repo_id=repo_id,
             repo_type='dataset',
             cache_dir=cache_dir,
-            allow_patterns=['test/*', '*.parquet', 'data/*.parquet'],
+            allow_patterns=[f'{fold}/*', '*.parquet', 'data/*.parquet'],
         )
     )
-    test_dir = local / 'test'
-    if not test_dir.is_dir():
-        raise SystemExit(f'{repo_id}: no test/ directory with .npz tiles at {local}')
+    fold_dir = local / fold
+    if not fold_dir.is_dir():
+        raise SystemExit(f'{repo_id}: no {fold}/ directory with .npz tiles at {local}')
     parquets = sorted(local.glob('*.parquet')) or sorted((local / 'data').glob('*.parquet'))
     if not parquets:
-        return test_dir, None
+        return fold_dir, None
+    if parquet_name is not None:
+        matching = [p for p in parquets if p.name == parquet_name]
+        if matching:
+            return fold_dir, matching[0]
+        return fold_dir, None
     if len(parquets) > 1:
         print(f'{repo_id}: multiple parquets, using {parquets[0].name}', file=sys.stderr)
-    return test_dir, parquets[0]
+    return fold_dir, parquets[0]
+
+
+def fetch_hf_graph(repo_id: str, key: str, graphs_dir: Path) -> tuple[Path, Path]:
+    """Download ``onnx/<key>.onnx`` (+ ``.meta.json``) into ``<graphs_dir>/onnx``.
+
+    Returns (onnx_path, meta_path). Repeated calls are cheap (HF cache reuses
+    the blob and re-links it into ``graphs_dir``).
+    """
+    from huggingface_hub import hf_hub_download
+
+    graphs_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name in (f'{key}.onnx', f'{key}.meta.json'):
+        paths.append(
+            Path(
+                hf_hub_download(
+                    repo_id=repo_id,
+                    repo_type='dataset',
+                    filename=f'onnx/{name}',
+                    local_dir=str(graphs_dir),
+                )
+            )
+        )
+    return paths[0], paths[1]
 
 
 def fetch_hf_parquet(repo_id: str, filename: str, cache_dir: str | None = None) -> Path:
@@ -325,9 +398,35 @@ def make_trt_engine(onnx_path: str, batch: int, imgsz: int = 256):
 def main():
     """Run the LSP protocol with an ONNX/TensorRT forward pass."""
     ap = argparse.ArgumentParser()
-    group = ap.add_mutually_exclusive_group(required=True)
+    group = ap.add_mutually_exclusive_group()
     group.add_argument('--onnx', help='Path to the exported .onnx graph')
     group.add_argument('--engine', help='Path to a TensorRT .engine built on this device')
+    group.add_argument(
+        '--checkpoint',
+        help='Checkpoint key from --checkpoints-yaml (e.g. r2-t12); the matching '
+        'onnx graph is downloaded from --graph-repo into --graphs-dir',
+    )
+    ap.add_argument(
+        '--checkpoints-yaml',
+        default='docs/jetson-checkpoints.yaml',
+        help='Manifest of checkpoint keys -> weights (default: docs/jetson-checkpoints.yaml)',
+    )
+    ap.add_argument(
+        '--list-checkpoints',
+        action='store_true',
+        help='Print the manifest with rotation, held-out fold, expected tiles, then exit',
+    )
+    ap.add_argument(
+        '--graph-repo',
+        default='danishritonga/raycasted',
+        help='HF dataset repo holding onnx/<key>.onnx (default: danishritonga/raycasted)',
+    )
+    ap.add_argument(
+        '--graphs-dir',
+        default=str(Path.home() / '.cache' / 'raycasted-deploy'),
+        help='Local cache for downloaded graphs and built engines '
+        '(default: ~/.cache/raycasted-deploy)',
+    )
     ap.add_argument(
         '--meta',
         help='Companion .meta.json from the export (default: auto-locate the '
@@ -336,16 +435,23 @@ def main():
     ap.add_argument(
         '--hf-dataset',
         default='danishritonga/raycasted',
-        help='HF dataset repo holding the transformed test tiles (test/*.npz) '
+        help='HF dataset repo holding the transformed tiles '
         '(default: danishritonga/raycasted)',
+    )
+    ap.add_argument(
+        '--fold',
+        default=None,
+        choices=sorted(EXPECTED_TILES),
+        help='Held-out fold to evaluate (default: derived from the checkpoint '
+        'rotation; fold3 for a bare --onnx/--engine)',
     )
     ap.add_argument('--hf-cache-dir', default=None, help='Custom HF download cache dir (default: HF default)')
     ap.add_argument(
         '--dense-gt',
         action='store_true',
-        help='Score against the dense fold3 parquet masks (eval_lsp literature '
-        'protocol) instead of the .npz raycast annotations. Requires downloading '
-        'the fold3 parquet from --parquet-repo.',
+        help='Score against dense parquet masks (the eval_lsp literature protocol) '
+        'instead of the .npz raycast annotations. Uses the held-out fold parquet '
+        'from --parquet-repo when the tile repo has none.',
     )
     ap.add_argument(
         '--parquet-repo',
@@ -361,10 +467,51 @@ def main():
     ap.add_argument('--save-predictions', type=Path, help='Save raw predictions (eval_lsp npz format)')
     ap.add_argument('--build-engine', action='store_true', help='Build a TRT engine from --onnx via trtexec first')
     args = ap.parse_args()
-    if args.save_predictions is not None and args.engine is not None:
-        ap.error('--save-predictions is only supported with --onnx (ORT backend)')
+
+    if args.list_checkpoints:
+        manifest = load_checkpoint_manifest(args.checkpoints_yaml)
+        if not manifest:
+            raise SystemExit(f'no checkpoints in {args.checkpoints_yaml}')
+        print(f'{"key":<8}{"rotation":<10}{"fold":<8}expected_tiles')
+        for key in sorted(manifest):
+            rotation = rotation_of(key)
+            fold = ROTATIONS[rotation]
+            print(f'{key:<8}{rotation:<10}{fold:<8}{EXPECTED_TILES[fold]}')
+        return
+
+    if not any((args.onnx, args.engine, args.checkpoint)):
+        ap.error('one of --onnx, --engine or --checkpoint is required')
 
     import json
+
+    fold = args.fold
+    if args.checkpoint is not None:
+        rotation = rotation_of(args.checkpoint)
+        fold = fold or ROTATIONS[rotation]
+        graphs_dir = Path(args.graphs_dir).expanduser()
+        onnx_path = graphs_dir / 'onnx' / f'{args.checkpoint}.onnx'
+        meta_path = onnx_path.with_suffix('.meta.json')
+        engine_path = onnx_path.with_suffix('.engine')
+        if args.build_engine and engine_path.is_file():
+            print(f'Using cached engine: {engine_path}', file=sys.stderr)
+            args.engine = str(engine_path)
+        else:
+            if not (onnx_path.is_file() and meta_path.is_file()):
+                print(
+                    f'Downloading {args.checkpoint} graph from {args.graph_repo} ...',
+                    file=sys.stderr,
+                    flush=True,
+                )
+                onnx_path, meta_path = fetch_hf_graph(args.graph_repo, args.checkpoint, graphs_dir)
+            args.onnx = str(onnx_path)
+            if args.meta is None:
+                args.meta = str(meta_path)
+        print(
+            f'Checkpoint {args.checkpoint}: rotation {rotation}, held-out fold {fold}',
+            file=sys.stderr,
+        )
+    if args.save_predictions is not None and args.engine is not None:
+        ap.error('--save-predictions is only supported with the ONNX backend')
 
     if args.meta is None:
         artifact = args.onnx or args.engine
@@ -382,31 +529,47 @@ def main():
     if int(meta.get('n_rays', 64)) != 64:
         raise SystemExit(f"meta n_rays={meta.get('n_rays')} but eval_lsp protocol assumes 64")
 
-    register_raycast_head()
-
     from raycasted.data.etl.utils import constants as _const
 
     _const.configure_rays(64)
 
-    print(f'Fetching test data from HuggingFace: {args.hf_dataset} ...', file=sys.stderr, flush=True)
-    tiles_dir, hf_parquet = fetch_hf_testdata(args.hf_dataset, args.hf_cache_dir)
+    fold = fold or 'fold3'
+    parquet_name = f'{fold}-00000-of-00001.parquet' if args.dense_gt else None
+    print(
+        f'Fetching {fold} tiles from HuggingFace: {args.hf_dataset} ...',
+        file=sys.stderr,
+        flush=True,
+    )
+    tiles_dir, hf_parquet = fetch_hf_testdata(
+        args.hf_dataset, args.hf_cache_dir, fold=fold, parquet_name=parquet_name
+    )
     print(f'  tiles:   {tiles_dir}', file=sys.stderr)
     parquet_path: Path | None = None
     if not args.dense_gt:
-        print('  GT: tile annotations (pass --dense-gt for dense fold3 parquet GT)', file=sys.stderr)
+        print(
+            '  GT: tile annotations (pass --dense-gt for dense parquet GT)',
+            file=sys.stderr,
+        )
     elif hf_parquet is not None:
         parquet_path = hf_parquet
         print(f'  parquet: {parquet_path}', file=sys.stderr)
     else:
+        wanted = parquet_name or PARQUET_NAME
         print(
-            f'  parquet: none in {args.hf_dataset}; fetching {PARQUET_NAME} from {args.parquet_repo}',
+            f'  parquet: none in {args.hf_dataset}; fetching {wanted} from {args.parquet_repo}',
             file=sys.stderr,
             flush=True,
         )
-        parquet_path = fetch_hf_parquet(args.parquet_repo, PARQUET_NAME, args.hf_cache_dir)
+        parquet_path = fetch_hf_parquet(args.parquet_repo, wanted, args.hf_cache_dir)
         print(f'  parquet: {parquet_path}', file=sys.stderr)
 
     tile_paths = sorted(tiles_dir.glob('*.npz'))
+    if len(tile_paths) != EXPECTED_TILES[fold]:
+        print(
+            f'WARNING: {fold} holds {len(tile_paths)} tiles but should have '
+            f'{EXPECTED_TILES[fold]} — wrong fold or incomplete download?',
+            file=sys.stderr,
+        )
     if args.dense_gt:
         gt = ParquetGT(str(parquet_path))
         assert len(tile_paths) == len(gt), (len(tile_paths), len(gt))

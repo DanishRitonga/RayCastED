@@ -1,8 +1,21 @@
-# NuLite-DETR T12 deployment — ONNX / TensorRT on Jetson Orin Nano
+# NuLite-DETR deployment — ONNX / TensorRT on Jetson Orin Nano
 
-Target model: the T12 control baseline
-`output/v2/train52_fastvit-t12/weights/last.pt` (10.03M params, bPQ 0.6372 /
-mPQ 0.4561 held-out Fold3, `main/pannuke-thin-t12.yaml`).
+Target: the six cross-validation checkpoints in `docs/jetson-checkpoints.yaml`
+(thin T8 and FastViT-T12 for the three fold rotations).
+
+| key | model | held-out fold | held-out bPQ / mPQ |
+|---|---|---|---:|---:|
+| `r1-t8` | T8, train fold1 | `fold3/` | 0.6337 / 0.4546 |
+| `r1-t12` | T12, train fold1 | `fold3/` | 0.6372 / 0.4561 |
+| `r2-t8` | T8, train fold2 | `fold1/` | 0.6377 / 0.4621 |
+| `r2-t12` | T12, train fold2 | `fold1/` | 0.6403 / 0.4678 |
+| `r3-t8` | T8, train fold3 | `fold2/` | 0.6306 / 0.4525 |
+| `r3-t12` | T12, train fold3 | `fold2/` | 0.6311 / 0.4532 |
+
+The HF repo stores one directory per fold (`fold1/`, `fold2/`, `fold3/`), so the
+directory name is the GT fold for every rotation. `--list-checkpoints` prints
+this mapping, and the evaluator derives it from the key automatically. Dense GT
+is the parquet of the same fold (`fold<N>-00000-of-00001.parquet`).
 
 The NMS-free inference contract is preserved in deployment: the ONNX graph
 contains only the raw decoder outputs, and the host script reproduces the
@@ -15,12 +28,13 @@ protocol.
 
 | artifact | path |
 |---|---|
-| export script | `raycasted/export/export_nulite_detr.py` |
+| export script (single + batch) | `raycasted/export/export_nulite_detr.py` |
 | deploy evaluator | `raycasted/evals/eval_lsp_deploy.py` |
+| checkpoint manifest | `docs/jetson-checkpoints.yaml` |
 | HF upload helper | `scripts/push_dataset_hf.py` |
 | TRT build script | `scripts/build_trt_engine.sh` |
-| exported graph | `output/v2/train52_fastvit-t12/deploy/train52_fastvit-t12.onnx` |
-| metadata | `output/v2/train52_fastvit-t12/deploy/train52_fastvit-t12.meta.json` |
+| exported graphs | `output/jetson-graphs/<key>.onnx` + `<key>.meta.json` |
+| HF graphs | `danishritonga/raycasted:onnx/<key>.onnx` |
 
 Graph contract (`dynamic batch`, fixed 256x256, opset 17):
 
@@ -37,84 +51,84 @@ fp32 logit noise on one tie-boundary pixel).
 The historical `raycasted/export/onnx_export.py` + `raycasted/evals/eval_onnx.py`
 target the old YOLO26-FCN RayCastED and are untouched.
 
+## The two modes
+
+The evaluator has a single entry point with two modes:
+
+1. **Fetch + build** — `--checkpoint <key> --build-engine` downloads
+   `onnx/<key>.onnx` from `--graph-repo` into `--graphs-dir` and builds a
+   TensorRT engine on the device with `trtexec` (fp16, dynamic batch
+   1..8). The engine is cached next to the graph and reused on later runs.
+2. **Evaluate** — `--checkpoint <key>` runs the graph on ONNX Runtime, and
+   `--engine <path>` runs a TensorRT engine. Both use the same decode and
+   metrics, so the two backends are directly comparable.
+
 ## Workflow on the training machine (once)
 
-1. Export (already done for T12):
+1. Export every checkpoint in the manifest (each writes `<key>.onnx` +
+   `<key>.meta.json`):
 
    ```bash
    uv run python -m raycasted.export.export_nulite_detr \
-       --weights output/v2/train52_fastvit-t12/weights/last.pt --validate
+       --checkpoints-yaml docs/jetson-checkpoints.yaml \
+       --output-dir output/jetson-graphs --validate
    ```
 
-2. Push the transformed splits to HuggingFace (train/val/test, 7,901 tiles):
+   A single checkpoint still works:
+   `--weights <ckpt>/weights/last.pt --validate`.
+
+2. Push the transformed tiles (7,901, uploaded as `fold1/fold2/fold3`) and the
+   graphs to HuggingFace:
 
    ```bash
-   HF_REPO_ID=<user>/<repo> uv run python scripts/push_dataset_hf.py
+   HF_REPO_ID=danishritonga/raycasted uv run python scripts/push_dataset_hf.py \
+       --splits '' --graphs-dir output/jetson-graphs
    ```
 
-   Add `--with-parquet` to also upload the raw fold parquets; the evaluator
-   does not need them (GT is rendered from the tile annotations by default, and
-   `--dense-gt` downloads the dense fold3 parquet from `RationAI/PanNuke`).
+   The local dirs `train`/`val`/`test` are the r1 roles and are mapped to
+   `fold1`/`fold2`/`fold3` on upload, so the repo folder always names the GT
+   fold. Drop `--splits ''` to re-upload all three. The raw fold parquets are
+   never needed by the evaluator (GT comes from the tile annotations, or from
+   `RationAI/PanNuke` with `--dense-gt`).
 
 ## Workflow on the Jetson (Orin Nano)
 
-Pull the repo (the deploy paths only need `raycasted/` + `scripts/`; the
-checkpoint .pt is NOT needed on the device), copy or fetch
-`deploy/train52_fastvit-t12.onnx` + `.meta.json`.
+Pull the repo; no `.pt` checkpoint is needed on the device. Dependencies:
+`pip install numpy scipy pillow huggingface_hub onnxruntime` (TensorRT mode
+additionally: `tensorrt` and `torch` — no `pycuda`; device buffers are torch
+CUDA tensors). `opencv-python-headless` + `polars` + `pyarrow` are only needed
+for `--dense-gt`.
 
-Dependencies: `pip install huggingface_hub polars pyarrow opencv-python-headless scipy pillow onnxruntime`
-(TRT path additionally: `tensorrt` and `torch` — no `pycuda` needed, device
-buffers go through torch CUDA tensors).
+```bash
+# 1) fetch a graph and build its engine on-device (engines are device-specific)
+python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --build-engine --batch 8
 
-1. Build the engine on-device (engines are device-specific — never copy an
-   engine from x86):
+# 2) evaluate with TensorRT
+python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --build-engine --batch 8
 
-   ```bash
-   BATCH=8 scripts/build_trt_engine.sh deploy/train52_fastvit-t12.onnx
-   # -> deploy/train52_fastvit-t12.fp16.engine
-   ```
+# 2') or evaluate the same graph on ONNX Runtime
+python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --batch 8 --workers 2 --cpu
 
-2. Evaluate the held-out fold straight from HuggingFace:
-
-   ```bash
-   # TensorRT:
-   python -m raycasted.evals.eval_lsp_deploy \
-       --engine deploy/train52_fastvit-t12.fp16.engine \
-       --meta   deploy/train52_fastvit-t12.meta.json \
-       --hf-dataset danishritonga/raycasted \
-       --batch 8 --workers 2
-
-   # Or, without TensorRT (ONNX Runtime; CUDA EP if the wheel has it):
-   python -m raycasted.evals.eval_lsp_deploy \
-       --onnx deploy/train52_fastvit-t12.onnx \
-       --meta deploy/train52_fastvit-t12.meta.json \
-       --hf-dataset danishritonga/raycasted \
-       --batch 8 --workers 2
-   ```
-
-   `danishritonga/raycasted` holds the transformed tiles for all three splits
-   (`train/` 2,656, `val/` 2,523, `test/` 2,722) but no parquet, so by default
-   GT is rendered from the tile annotations and nothing but `test/` is
-   downloaded. Pass `--dense-gt` for the literature-comparable dense-mask GT:
-   the fold3 parquet is then downloaded from `RationAI/PanNuke`.
-
-   Data always comes from HuggingFace (`--hf-dataset`, default
-   `danishritonga/raycasted`); `--max-images N` runs the first N sorted tiles
-   for a quick smoke test; `--cpu` forces the ORT CPU EP.
-
-3. Optional parity/audit on the Jetson:
-
-   ```bash
-   # ONNX backend only: save raw predictions for audit_lsp_cohorts.py
-   python -m raycasted.evals.eval_lsp_deploy --onnx ... --save-predictions preds.npz ...
-   ```
+# inspect the ladder
+python -m raycasted.evals.eval_lsp_deploy --list-checkpoints
+```
 
 Notes:
 
-- `--save-predictions` is ORT-only (the TRT path keeps all results in memory
-  the same way; the restriction is intentional, see the script docstring).
-- Expected Jetson latency: measure from the `Inference: X ms/img` line the
-  script prints; post-processing (PIL rasterization + EDT overlap) runs on
-  CPU and dominates wall time on a full 2,722-tile fold.
+- `--checkpoint r2-*` evaluates `fold1/`, `r3-*` evaluates `fold2/`, `r1-*`
+  evaluates `fold3/`. Only the needed fold is downloaded; a tile-count
+  mismatch prints a warning. A bare `--onnx`/`--engine` defaults to `fold3`;
+  override with `--fold fold1|fold2|fold3`.
+- GT is rendered from the tile annotations by default, so no parquet is
+  downloaded. Pass `--dense-gt` for the literature-comparable dense-mask GT;
+  the matching fold parquet is then downloaded from `RationAI/PanNuke`
+  (`data/fold<N>-00000-of-00001.parquet`).
+- `--max-images N` runs the first N sorted tiles for a quick smoke test;
+  `--cpu` forces the ORT CPU EP; `--graphs-dir` overrides the
+  `~/.cache/raycasted-deploy` cache.
+- `--save-predictions` is ORT-only (it feeds `audit_lsp_cohorts.py`).
+- Expected latency: read the `Inference: X ms/img` line; post-processing (PIL
+  rasterization + EDT overlap) runs on CPU and dominates wall time on a full
+  fold.
 - Numbers are literature-comparable ONLY against the `eval_lsp` protocol on
-  the genuinely held-out fold (fold3 for this checkpoint).
+  the genuinely held-out fold of that rotation (see the table above).
