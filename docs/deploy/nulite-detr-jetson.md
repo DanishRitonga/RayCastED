@@ -161,6 +161,20 @@ python scripts/benchmark_deploy.py \
   --md ~/reports/bench_r1-t8.md --json ~/reports/bench_r1-t8.json
 ```
 
+To sweep the whole ladder without local graphs, pass checkpoint keys instead of
+an artifact; the graphs are pulled from `onnx/` in the dataset repo and missing
+engines are built on the spot (cached next to the graph):
+
+```bash
+# all six checkpoints, ONNX and TensorRT, one comparison table
+python scripts/benchmark_deploy.py --checkpoint all --backends both \
+  --batch 8 --iters 200 --tegrastats \
+  --md ~/reports/bench_ladder.md --json ~/reports/bench_ladder.json
+
+# a subset, TensorRT only
+python scripts/benchmark_deploy.py --checkpoint r1-t8,r1-t12 --backends trt --batch 8
+```
+
 It reports mean/median/p95/p99 latency per forward, per-image time and
 throughput, peak device memory during the timed loop (device-wide, so ORT and
 TensorRT buffers are both included), and — with `--tegrastats` on a Jetson —

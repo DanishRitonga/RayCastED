@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Benchmark an exported NuLite-DETR graph on ONNX Runtime or TensorRT.
+"""Benchmark exported NuLite-DETR graphs on ONNX Runtime or TensorRT.
 
 Two modes, chosen by the artifact you pass:
 
-    --onnx PATH     ONNX Runtime (CUDA EP when available, CPU otherwise)
-    --engine PATH   TensorRT engine built on this device by trtexec
+    --onnx PATH          ONNX Runtime (CUDA EP when available, CPU otherwise)
+    --engine PATH        TensorRT engine built on this device by trtexec
+    --checkpoint KEY     fetch ``onnx/<KEY>.onnx`` from the HF dataset repo and
+                         benchmark it (repeatable via ``a,b,c`` or ``all``)
 
 The script loads the same graph the evaluator uses and times synthetic
 256x256 inputs, so numbers describe the network only (tile decoding and
@@ -20,6 +22,9 @@ Usage:
     # on the Jetson, against the engine the evaluator cached
     python scripts/benchmark_deploy.py \
         --engine ~/.cache/raycasted-deploy/onnx/r1-t8.engine --batch 8 --tegrastats
+
+    # the whole checkpoint ladder, ONNX and TensorRT, in one sweep
+    python scripts/benchmark_deploy.py --checkpoint all --backends both --batch 8 --tegrastats
 """
 
 import argparse
@@ -40,9 +45,19 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from raycasted.evals.eval_lsp_deploy import (  # noqa: E402
+    ROTATIONS,
     TrtRunner,
+    fetch_hf_graph,
+    load_checkpoint_manifest,
     make_ort_session,
+    make_trt_engine,
 )
+
+#: Repo holding ``onnx/<key>.onnx`` + metas (same default as the evaluator).
+DEFAULT_GRAPH_REPO = 'danishritonga/raycasted'
+
+#: Where downloaded graphs and built engines are cached.
+DEFAULT_GRAPHS_DIR = Path.home() / '.cache' / 'raycasted-deploy'
 
 
 def _cuda_sync():
@@ -59,12 +74,10 @@ def _device_used_mb():
     return (total - free) / (1 << 20)
 
 
-def _build_infer(args):
-    """Return (infer_fn, label, max_batch)."""
-    if args.onnx is not None:
-        session, providers = make_ort_session(
-            args.onnx, use_cuda=not args.cpu, device_id=int(args.device)
-        )
+def _build_infer(artifact, args, kind):
+    """Return (infer_fn, label, max_batch) for one artifact and backend."""
+    if kind == 'onnx':
+        session, providers = make_ort_session(artifact, use_cuda=not args.cpu, device_id=int(args.device))
         label = f'ONNX Runtime ({providers[0] if isinstance(providers[0], str) else providers[0][0]})'
 
         def infer(blob):
@@ -72,7 +85,7 @@ def _build_infer(args):
 
         return infer, label, None
 
-    runner = TrtRunner(args.engine)
+    runner = TrtRunner(str(artifact))
     return runner.run, 'TensorRT engine', runner.max_batch
 
 
@@ -139,111 +152,16 @@ def _load_cost(artifact, meta_path):
     }
 
 
-def _print_report(result):
-    """Print the benchmark result as aligned tables."""
-    print(f'Artifact      {result["artifact"]}')
-    print(f'Backend       {result["backend"]}')
-    print(f'Batch         {result["batch"]}   {result["imgsz"]}x{result["imgsz"]}   iters {result["iters"]}')
-    print()
-    lat = result['latency_ms']
-    print(f'{"metric":<18}{"ms":>10}')
-    for key, label in (
-        ('mean', 'mean'),
-        ('median', 'median'),
-        ('p95', 'p95'),
-        ('p99', 'p99'),
-        ('min', 'min'),
-    ):
-        print(f'{label:<18}{lat[key]:>10.3f}')
-    print(f'{"per image":<18}{result["per_image_ms"]:>10.3f}')
-    print(f'{"throughput":<18}{result["fps"]:>10.1f} img/s')
-    print()
-    mem = result.get('memory') or {}
-    if mem:
-        print(
-            f'{"device used":<18}{mem["used_peak_mb"]:>10.1f} MB peak'
-            f'  (model resident {mem["used_base_mb"]:.1f})'
-        )
-        if 'torch_peak_mb' in mem and mem['torch_peak_mb'] > 1.0:
-            print(f'{"torch allocator":<18}{mem["torch_peak_mb"]:>10.1f} MB peak')
-    board = result.get('board')
-    if board:
-        print(f'{"board RAM":<18}{board["ram_peak_mb"]:>10.1f} MB peak')
-        print(f'{"GR3D":<18}{board["gr3d_peak_pct"]:>10.0f} %')
-    cost = result.get('cost') or {}
-    if cost.get('params_m') is not None:
-        print(f'{"params":<18}{cost["params_m"]:>10.2f} M')
-    if cost.get('flops_gflops') is not None:
-        note = cost.get('flops_note', '')
-        print(f'{"FLOPs":<18}{cost["flops_gflops"]:>10.2f} G{("  (" + note + ")") if note else ""}')
-
-
-def _render_markdown(result):
-    """Render the same numbers as a small markdown table."""
-    lat = result['latency_ms']
-    rows = [
-        ('backend', result['backend']),
-        ('artifact', result['artifact']),
-        ('batch', result['batch']),
-        ('input', f'{result["imgsz"]}x{result["imgsz"]}'),
-        ('iters', result['iters']),
-        ('latency mean', f'{lat["mean"]:.3f} ms'),
-        ('latency median', f'{lat["median"]:.3f} ms'),
-        ('latency p95', f'{lat["p95"]:.3f} ms'),
-        ('latency p99', f'{lat["p99"]:.3f} ms'),
-        ('per image', f'{result["per_image_ms"]:.3f} ms'),
-        ('throughput', f'{result["fps"]:.1f} img/s'),
-    ]
-    mem = result.get('memory') or {}
-    if mem:
-        rows.append(('device memory peak', f'{mem["used_peak_mb"]:.1f} MB'))
-    board = result.get('board') or {}
-    if board:
-        rows.append(('board RAM peak', f'{board["ram_peak_mb"]:.1f} MB'))
-        rows.append(('GR3D peak', f'{board["gr3d_peak_pct"]:.0f} %'))
-    cost = result.get('cost') or {}
-    if cost.get('params_m') is not None:
-        rows.append(('params', f'{cost["params_m"]:.2f} M'))
-    if cost.get('flops_gflops') is not None:
-        rows.append(('FLOPs', f'{cost["flops_gflops"]:.2f} G (conv+matmul lower bound)'))
-    title = result.get('checkpoint') or Path(result['artifact']).stem
-    lines = [f'# Deploy benchmark — {title}', '', '| field | value |', '|---|---|']
-    lines += [f'| {key} | {value} |' for key, value in rows]
-    return '\n'.join(lines) + '\n'
-
-
-def main():
-    """Run the latency/memory benchmark for one exported artifact."""
-    ap = argparse.ArgumentParser()
-    group = ap.add_mutually_exclusive_group(required=True)
-    group.add_argument('--onnx', help='Exported .onnx graph (ONNX Runtime mode)')
-    group.add_argument('--engine', help='TensorRT .engine (TensorRT mode)')
-    ap.add_argument('--meta', help='Companion .meta.json (default: the single one next to the artifact)')
-    ap.add_argument('--batch', type=int, default=8)
-    ap.add_argument('--imgsz', type=int, default=256)
-    ap.add_argument('--warmup', type=int, default=10, help='Untimed iterations before the loop')
-    ap.add_argument('--iters', type=int, default=100, help='Timed iterations')
-    ap.add_argument('--device', default='0', help='CUDA device id for the ORT CUDA EP')
-    ap.add_argument('--cpu', action='store_true', help='Force ONNX Runtime CPU EP')
-    ap.add_argument('--tegrastats', action='store_true', help='Sample board RAM/GR3D with tegrastats (Jetson)')
-    ap.add_argument('--json', type=Path, help='Write the raw result dict as JSON')
-    ap.add_argument('--md', type=Path, help='Write a markdown summary')
-    args = ap.parse_args()
-
-    if args.iters <= 0:
-        ap.error('--iters must be positive')
-
-    artifact = args.onnx or args.engine
-    infer, backend, max_batch = _build_infer(args)
+def _benchmark(artifact, meta, args, kind):
+    """Time one artifact and return its result dict."""
+    infer, backend, max_batch = _build_infer(artifact, args, kind)
     if max_batch is not None and args.batch > max_batch:
         raise SystemExit(f'--batch {args.batch} exceeds engine max batch {max_batch}')
 
     rng = np.random.default_rng(0)
     blob = rng.random((args.batch, 3, args.imgsz, args.imgsz), dtype=np.float32)
 
-    use_cuda = torch.cuda.is_available() and (
-        args.engine is not None or (not args.cpu and 'CUDA' in backend)
-    )
+    use_cuda = torch.cuda.is_available() and (kind == 'trt' or (not args.cpu and 'CUDA' in backend))
     if use_cuda:
         torch.cuda.reset_peak_memory_stats()
     used_base = _device_used_mb() if use_cuda else None
@@ -288,7 +206,7 @@ def main():
         'fps': round(1000.0 * args.batch / latency['mean'], 1),
         'memory': None,
         'board': board,
-        'cost': _load_cost(artifact, args.meta),
+        'cost': _load_cost(artifact, meta),
         'date': time.strftime('%Y-%m-%d'),
     }
     if use_cuda and used_base is not None:
@@ -298,16 +216,294 @@ def main():
             'torch_peak_mb': round(torch.cuda.max_memory_allocated() / (1 << 20), 1),
         }
     result['checkpoint'] = result['cost'].get('checkpoint')
+    return result
 
-    _print_report(result)
+
+def _print_report(result):
+    """Print the benchmark result as aligned tables."""
+    print(f'Artifact      {result["artifact"]}')
+    print(f'Backend       {result["backend"]}')
+    print(f'Batch         {result["batch"]}   {result["imgsz"]}x{result["imgsz"]}   iters {result["iters"]}')
+    print()
+    lat = result['latency_ms']
+    print(f'{"metric":<18}{"ms":>10}')
+    for key, label in (
+        ('mean', 'mean'),
+        ('median', 'median'),
+        ('p95', 'p95'),
+        ('p99', 'p99'),
+        ('min', 'min'),
+    ):
+        print(f'{label:<18}{lat[key]:>10.3f}')
+    print(f'{"per image":<18}{result["per_image_ms"]:>10.3f}')
+    print(f'{"throughput":<18}{result["fps"]:>10.1f} img/s')
+    print()
+    mem = result.get('memory') or {}
+    if mem:
+        print(
+            f'{"device used":<18}{mem["used_peak_mb"]:>10.1f} MB peak'
+            f'  (model resident {mem["used_base_mb"]:.1f})'
+        )
+        if 'torch_peak_mb' in mem and mem['torch_peak_mb'] > 1.0:
+            print(f'{"torch allocator":<18}{mem["torch_peak_mb"]:>10.1f} MB peak')
+    board = result.get('board')
+    if board:
+        print(f'{"board RAM":<18}{board["ram_peak_mb"]:>10.1f} MB peak')
+        print(f'{"GR3D":<18}{board["gr3d_peak_pct"]:>10.0f} %')
+    cost = result.get('cost') or {}
+    if cost.get('params_m') is not None:
+        print(f'{"params":<18}{cost["params_m"]:>10.2f} M')
+    if cost.get('flops_gflops') is not None:
+        note = cost.get('flops_note', '')
+        print(f'{"FLOPs":<18}{cost["flops_gflops"]:>10.2f} G{("  (" + note + ")") if note else ""}')
+
+
+def _backend_short(result):
+    """Short backend tag used in the sweep summary table."""
+    return 'trt' if 'TensorRT' in result['backend'] else 'ort'
+
+
+def _print_sweep(results):
+    """Print one row per run so a whole ladder can be compared at a glance."""
+    header = f'{"checkpoint":<12}{"backend":<8}{"mean ms":>9}{"p95 ms":>9}{"ms/img":>9}{"img/s":>9}'
+    if any(r.get('memory') for r in results):
+        header += f'{"mem MB":>9}'
+    if any(r.get('board') for r in results):
+        header += f'{"RAM MB":>9}{"GR3D":>7}'
+    if any((r.get('cost') or {}).get('params_m') for r in results):
+        header += f'{"params M":>10}{"GFLOPs":>9}'
+    print(header)
+    for r in results:
+        name = r.get('checkpoint') or Path(r['artifact']).stem
+        lat = r['latency_ms']
+        line = f'{name:<12}{_backend_short(r):<8}{lat["mean"]:>9.2f}{lat["p95"]:>9.2f}'
+        line += f'{r["per_image_ms"]:>9.2f}{r["fps"]:>9.1f}'
+        if any(x.get('memory') for x in results):
+            mem = r.get('memory')
+            line += f'{mem["used_peak_mb"]:>9.1f}' if mem else f'{"-":>9}'
+        if any(x.get('board') for x in results):
+            board = r.get('board')
+            if board:
+                line += f'{board["ram_peak_mb"]:>9.1f}{board["gr3d_peak_pct"]:>7.0f}'
+            else:
+                line += f'{"-":>9}{"-":>7}'
+        if any((x.get('cost') or {}).get('params_m') for x in results):
+            cost = r.get('cost') or {}
+            params = f'{cost["params_m"]:.2f}' if cost.get('params_m') is not None else '-'
+            flops = f'{cost["flops_gflops"]:.2f}' if cost.get('flops_gflops') is not None else '-'
+            line += f'{params:>10}{flops:>9}'
+        print(line)
+
+
+def _render_markdown(result):
+    """Render one run as a small markdown table."""
+    lat = result['latency_ms']
+    rows = [
+        ('backend', result['backend']),
+        ('artifact', result['artifact']),
+        ('batch', result['batch']),
+        ('input', f'{result["imgsz"]}x{result["imgsz"]}'),
+        ('iters', result['iters']),
+        ('latency mean', f'{lat["mean"]:.3f} ms'),
+        ('latency median', f'{lat["median"]:.3f} ms'),
+        ('latency p95', f'{lat["p95"]:.3f} ms'),
+        ('latency p99', f'{lat["p99"]:.3f} ms'),
+        ('per image', f'{result["per_image_ms"]:.3f} ms'),
+        ('throughput', f'{result["fps"]:.1f} img/s'),
+    ]
+    mem = result.get('memory') or {}
+    if mem:
+        rows.append(('device memory peak', f'{mem["used_peak_mb"]:.1f} MB'))
+    board = result.get('board') or {}
+    if board:
+        rows.append(('board RAM peak', f'{board["ram_peak_mb"]:.1f} MB'))
+        rows.append(('GR3D peak', f'{board["gr3d_peak_pct"]:.0f} %'))
+    cost = result.get('cost') or {}
+    if cost.get('params_m') is not None:
+        rows.append(('params', f'{cost["params_m"]:.2f} M'))
+    if cost.get('flops_gflops') is not None:
+        rows.append(('FLOPs', f'{cost["flops_gflops"]:.2f} G (conv+matmul lower bound)'))
+    title = result.get('checkpoint') or Path(result['artifact']).stem
+    lines = [f'# Deploy benchmark — {title}', '', '| field | value |', '|---|---|']
+    lines += [f'| {key} | {value} |' for key, value in rows]
+    return '\n'.join(lines) + '\n'
+
+
+def _render_sweep_markdown(results, args):
+    """Render the ladder as one comparison table."""
+    has_mem = any(r.get('memory') for r in results)
+    has_board = any(r.get('board') for r in results)
+    has_cost = any((r.get('cost') or {}).get('params_m') for r in results)
+    kept = ['checkpoint', 'backend', 'rotation']
+    if has_cost:
+        kept += ['params M', 'GFLOPs']
+    kept += ['mean ms', 'median ms', 'p95 ms', 'p99 ms', 'ms/img', 'img/s']
+    if has_mem:
+        kept.append('mem MB')
+    if has_board:
+        kept += ['RAM MB', 'GR3D %']
+    lines = [
+        f'# Deploy benchmark sweep — {time.strftime("%Y-%m-%d")}',
+        '',
+        f'batch {args.batch}, {args.imgsz}x{args.imgsz}, {args.iters} timed iterations (`{_device_label()}`)',
+        '',
+        '| ' + ' | '.join(kept) + ' |',
+        '|' + '---|' * len(kept),
+    ]
+    for r in results:
+        lat = r['latency_ms']
+        cost = r.get('cost') or {}
+        mem = r.get('memory') or {}
+        board = r.get('board') or {}
+        name = r.get('checkpoint') or Path(r['artifact']).stem
+        rotation = ROTATIONS.get(name.split('-')[0], '') if name.startswith('r') else ''
+        values = {
+            'checkpoint': name,
+            'backend': _backend_short(r),
+            'rotation': rotation,
+            'params M': f'{cost["params_m"]:.2f}' if cost.get('params_m') is not None else '-',
+            'GFLOPs': f'{cost["flops_gflops"]:.2f}' if cost.get('flops_gflops') is not None else '-',
+            'mean ms': f'{lat["mean"]:.2f}',
+            'median ms': f'{lat["median"]:.2f}',
+            'p95 ms': f'{lat["p95"]:.2f}',
+            'p99 ms': f'{lat["p99"]:.2f}',
+            'ms/img': f'{r["per_image_ms"]:.2f}',
+            'img/s': f'{r["fps"]:.1f}',
+            'mem MB': f'{mem["used_peak_mb"]:.1f}' if mem else '-',
+            'RAM MB': f'{board["ram_peak_mb"]:.1f}' if board else '-',
+            'GR3D %': f'{board["gr3d_peak_pct"]:.0f}' if board else '-',
+        }
+        lines.append('| ' + ' | '.join(values[key] for key in kept) + ' |')
+    lines += ['', 'FLOPs are the conv+matmul lower bound recorded at export (batch 1, 256x256).']
+    return '\n'.join(lines) + '\n'
+
+
+def _device_label():
+    """Human-readable compute device for report headers."""
+    if torch.cuda.is_available():
+        with contextlib.suppress(Exception):
+            return torch.cuda.get_device_name(0)
+    return 'CPU'
+
+
+def _resolve_sweep(args):
+    """Expand --checkpoint into [(key, onnx_path, meta_path)] via the HF repo."""
+    manifest = load_checkpoint_manifest(args.checkpoints_yaml)
+    if args.checkpoint.strip() == 'all':
+        keys = sorted(manifest)
+    else:
+        keys = [k.strip() for k in args.checkpoint.split(',') if k.strip()]
+    unknown = [k for k in keys if k not in manifest]
+    if unknown:
+        raise SystemExit(f'unknown checkpoint key(s) {unknown}; manifest has {sorted(manifest)}')
+    targets = []
+    for key in keys:
+        onnx_path, meta_path = fetch_hf_graph(args.graph_repo, key, args.graphs_dir)
+        targets.append((key, onnx_path, meta_path))
+    return targets
+
+
+def _kinds(args):
+    """Backends to run for one checkpoint: 'onnx', 'trt' or both."""
+    if args.backends == 'both':
+        return ['onnx', 'trt']
+    return [args.backends]
+
+
+def _run_sweep(args, targets):
+    """Benchmark every checkpoint/backend pair, returning the result dicts."""
+    results = []
+    for key, onnx_path, meta_path in targets:
+        for kind in _kinds(args):
+            if kind == 'onnx':
+                print(f'\n=== {key} · ONNX Runtime ===', flush=True)
+                results.append(_benchmark(onnx_path, meta_path, args, 'onnx'))
+                continue
+            engine = onnx_path.with_suffix('.engine')
+            if not engine.is_file():
+                if args.no_build_engine:
+                    raise SystemExit(f'{key}: {engine} is missing; drop --no-build-engine to build it')
+                if shutil.which('trtexec') is None:
+                    raise SystemExit('trtexec not found; add /usr/src/tensorrt/bin to PATH')
+                print(f'\n=== {key} · building TensorRT engine -> {engine} ===', flush=True)
+                make_trt_engine(str(onnx_path), args.batch, args.imgsz)
+            print(f'\n=== {key} · TensorRT engine ===', flush=True)
+            results.append(_benchmark(engine, meta_path, args, 'trt'))
+    return results
+
+
+def main():
+    """Run the latency/memory benchmark for one artifact or the whole ladder."""
+    ap = argparse.ArgumentParser()
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument('--onnx', help='Exported .onnx graph (ONNX Runtime mode)')
+    group.add_argument('--engine', help='TensorRT .engine (TensorRT mode)')
+    group.add_argument(
+        '--checkpoint',
+        help="Ladder key(s) to fetch from HF and benchmark: 'all', or e.g. 'r1-t8,r2-t12'",
+    )
+    ap.add_argument(
+        '--backends',
+        choices=('onnx', 'trt', 'both'),
+        default='both',
+        help='Backends to run with --checkpoint (default: both)',
+    )
+    ap.add_argument(
+        '--graph-repo',
+        default=DEFAULT_GRAPH_REPO,
+        help=f'HF repo with onnx/ (default: {DEFAULT_GRAPH_REPO})',
+    )
+    ap.add_argument(
+        '--graphs-dir',
+        type=Path,
+        default=DEFAULT_GRAPHS_DIR,
+        help=f'Cache for downloaded graphs and built engines (default: {DEFAULT_GRAPHS_DIR})',
+    )
+    ap.add_argument(
+        '--checkpoints-yaml',
+        default='docs/jetson-checkpoints.yaml',
+        help='Manifest of ladder keys (default: docs/jetson-checkpoints.yaml)',
+    )
+    ap.add_argument('--no-build-engine', action='store_true', help='Fail instead of building a missing engine')
+    ap.add_argument('--meta', help='Companion .meta.json (default: the single one next to the artifact)')
+    ap.add_argument('--batch', type=int, default=8)
+    ap.add_argument('--imgsz', type=int, default=256)
+    ap.add_argument('--warmup', type=int, default=10, help='Untimed iterations before the loop')
+    ap.add_argument('--iters', type=int, default=100, help='Timed iterations')
+    ap.add_argument('--device', default='0', help='CUDA device id for the ORT CUDA EP')
+    ap.add_argument('--cpu', action='store_true', help='Force ONNX Runtime CPU EP')
+    ap.add_argument('--tegrastats', action='store_true', help='Sample board RAM/GR3D with tegrastats (Jetson)')
+    ap.add_argument('--json', type=Path, help='Write the raw result dict(s) as JSON')
+    ap.add_argument('--md', type=Path, help='Write a markdown summary')
+    args = ap.parse_args()
+
+    if args.iters <= 0:
+        ap.error('--iters must be positive')
+    if args.backends != 'both' and args.checkpoint is None:
+        ap.error('--backends applies to --checkpoint sweeps only')
+
+    if args.checkpoint is not None:
+        results = _run_sweep(args, _resolve_sweep(args))
+        print()
+        _print_sweep(results)
+        payload = {'date': time.strftime('%Y-%m-%d'), 'batch': args.batch, 'imgsz': args.imgsz, 'runs': results}
+        markdown = _render_sweep_markdown(results, args)
+    else:
+        kind = 'onnx' if args.onnx is not None else 'trt'
+        artifact = args.onnx or args.engine
+        result = _benchmark(artifact, args.meta, args, kind)
+        _print_report(result)
+        results = [result]
+        payload = result
+        markdown = _render_markdown(result)
 
     if args.json is not None:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(result, indent=2) + '\n')
+        args.json.write_text(json.dumps(payload, indent=2) + '\n')
         print(f'\nJSON: {args.json}')
     if args.md is not None:
         args.md.parent.mkdir(parents=True, exist_ok=True)
-        args.md.write_text(_render_markdown(result))
+        args.md.write_text(markdown)
         print(f'Markdown: {args.md}')
 
 
