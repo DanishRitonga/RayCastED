@@ -144,3 +144,32 @@ Notes:
   fold.
 - Numbers are literature-comparable ONLY against the `eval_lsp` protocol on
   the genuinely held-out fold of that rotation (see the table above).
+
+## Benchmarking the exported graphs
+
+`scripts/benchmark_deploy.py` times the network alone, outside the evaluator,
+and works on either exported artifact:
+
+```bash
+# ONNX Runtime mode (CUDA EP when available, else CPU)
+python scripts/benchmark_deploy.py --onnx output/jetson-graphs/r1-t8.onnx --batch 8
+
+# TensorRT mode against the engine the evaluator cached
+python scripts/benchmark_deploy.py \
+  --engine ~/.cache/raycasted-deploy/onnx/r1-t8.engine \
+  --batch 8 --iters 200 --tegrastats \
+  --md ~/reports/bench_r1-t8.md --json ~/reports/bench_r1-t8.json
+```
+
+It reports mean/median/p95/p99 latency per forward, per-image time and
+throughput, peak device memory during the timed loop (device-wide, so ORT and
+TensorRT buffers are both included), and — with `--tegrastats` on a Jetson —
+board RAM peak and GR3D utilisation. Parameters and FLOPs are read from the
+export `.meta.json`; FLOPs come from `torch.utils.flop_counter` on the eval
+graph, so they cover conv/matmul only and exclude deformable-attention grid
+sampling (a lower bound, batch 1 at 256x256).
+
+Timing notes: every iteration is synchronised, so numbers include TRT/ORT
+launch overhead; `--warmup` iterations are untimed; `--batch` sets the input
+shape, and for TensorRT it must not exceed the engine's max profile shape
+(built as `max(--batch, 8)` by `--build-engine`).

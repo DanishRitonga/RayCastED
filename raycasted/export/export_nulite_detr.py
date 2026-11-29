@@ -49,6 +49,35 @@ class NuLiteDetrExportWrapper(nn.Module):
         return dec_polys, dec_logits
 
 
+def _measure_cost(model, imgsz: int = 256) -> dict:
+    """Count parameters and conv/matmul FLOPs for one crop of the eval graph.
+
+    The FLOPs figure comes from ``torch.utils.flop_counter`` and therefore
+    covers only the aten ops it knows (conv, matmul, bmm); deformable
+    attention's grid sampling is not counted, so treat it as a lower bound.
+    """
+    from torch.utils.flop_counter import FlopCounterMode
+
+    n_params = sum(p.numel() for p in model.parameters())
+    wrapper = NuLiteDetrExportWrapper(model).eval()
+    x = torch.rand(1, 3, imgsz, imgsz)
+    counter = FlopCounterMode(display=False)
+    flops = None
+    try:
+        with torch.no_grad(), counter:
+            wrapper(x)
+        flops = int(counter.get_total_flops())
+    except Exception as exc:  # noqa: BLE001 - cost reporting must not break export
+        print(f'FLOP counting failed ({exc}); leaving it unset')
+    return {
+        'params': int(n_params),
+        'params_m': round(n_params / 1e6, 2),
+        'flops': flops,
+        'flops_gflops': None if flops is None else round(flops / 1e9, 2),
+        'flops_note': f'conv+matmul lower bound, batch 1 at {imgsz}x{imgsz}',
+    }
+
+
 def load_checkpoint(weights_path: str):
     """Load the eval-mode NuLite-DETR checkpoint and build its meta dict."""
     model = load_model(weights_path, torch.device('cpu'))
@@ -82,6 +111,7 @@ def export_nulite_detr_onnx(
 ) -> dict:
     """Export the NuLite-DETR eval graph to ONNX and return export metadata."""
     model, meta = load_checkpoint(weights_path)
+    meta.update(_measure_cost(model, imgsz))
     wrapper = NuLiteDetrExportWrapper(model).eval()
 
     dummy = torch.rand(1, 3, imgsz, imgsz)
