@@ -109,9 +109,21 @@ python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --build-engine --b
 # 2') or evaluate the same graph on ONNX Runtime
 python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --batch 8 --workers 2 --cpu
 
+# 3) full run that also writes and publishes a markdown report
+python -m raycasted.evals.eval_lsp_deploy --checkpoint r2-t12 --build-engine \
+  --dense-gt --batch 8 --workers 2 \
+  --report ~/reports/ --push-report
+
 # inspect the ladder
 python -m raycasted.evals.eval_lsp_deploy --list-checkpoints
 ```
+
+Reports go to `results/<name>.md` in the dataset repo when `--push-report` is
+given, and `--report DIR/` auto-names the file `eval_<checkpoint>.md`. Each
+report records the checkpoint, rotation, fold, GT mode, backend, batch,
+latency, instance counts and the full per-tissue + whole-fold metric tables.
+To bulk-upload reports written elsewhere:
+`scripts/push_dataset_hf.py --results-dir <dir>`.
 
 Notes:
 

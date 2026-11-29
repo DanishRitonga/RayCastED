@@ -391,6 +391,81 @@ def make_trt_engine(onnx_path: str, batch: int, imgsz: int = 256):
 
 
 # ---------------------------------------------------------------------------
+# Markdown report
+# ---------------------------------------------------------------------------
+
+
+def env_summary() -> dict[str, str]:
+    """Best-effort host and runtime versions for the report header."""
+    import platform
+
+    info = {'host': platform.node(), 'platform': platform.platform()}
+    try:
+        import torch
+
+        info['torch'] = f'{torch.__version__} (cuda {torch.version.cuda})'
+        if torch.cuda.is_available():
+            info['gpu'] = torch.cuda.get_device_name(0)
+    except Exception:  # pragma: no cover - reporting must never fail a run
+        info['torch'] = 'n/a'
+    for name in ('tensorrt', 'onnxruntime'):
+        try:
+            info[name] = __import__(name).__version__
+        except Exception:  # pragma: no cover
+            info[name] = 'n/a'
+    return info
+
+
+def render_report(
+    context: dict[str, str],
+    tissue_rows: list[tuple[str, dict[str, float], tuple[float, float, float]]],
+    totals: dict[str, float],
+    f1pr: tuple[float, float, float],
+    macro: tuple[float, float, int] | None,
+) -> str:
+    """Render one evaluation run as a markdown document."""
+    lines = [f'# RayCastED evaluation — {context.get("checkpoint", "artifact")}', '']
+    lines.append('| field | value |')
+    lines.append('|---|---|')
+    lines.extend(f'| {k} | {v} |' for k, v in context.items())
+    lines.append('')
+    f1, p, r = f1pr
+    lines.append('## Whole fold')
+    lines.append('')
+    lines.append('| bPQ | bDQ | bSQ | mPQ | mDQ | mSQ | F1 | P | R |')
+    lines.append('|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
+    lines.append(
+        f'| {totals["bPQ"]:.4f} | {totals["bDQ"]:.4f} | {totals["bSQ"]:.4f} '
+        f'| {totals["mPQ"]:.4f} | {totals["mDQ"]:.4f} | {totals["mSQ"]:.4f} '
+        f'| {f1:.4f} | {p:.4f} | {r:.4f} |'
+    )
+    lines.append('')
+    if macro is not None:
+        mbpq, mmpq, n_tissue = macro
+        lines.append(f'Macro over {n_tissue} tissues: bPQ {mbpq:.4f}, mPQ {mmpq:.4f}.')
+        lines.append('')
+    lines.append('## Per tissue')
+    lines.append('')
+    lines.append('| tissue | bDQ | bSQ | bPQ | mPQ | F1 | P | R |')
+    lines.append('|---|---:|---:|---:|---:|---:|---:|---:|')
+    for name, s, (tf1, tp, tr) in tissue_rows:
+        lines.append(
+            f'| {name} | {s["bDQ"]:.4f} | {s["bSQ"]:.4f} | {s["bPQ"]:.4f} | {s["mPQ"]:.4f} '
+            f'| {tf1:.4f} | {tp:.4f} | {tr:.4f} |'
+        )
+    lines.append('')
+    return '\n'.join(lines)
+
+
+def resolve_report_path(target: str, stem: str) -> Path:
+    """Return the report file path, auto-naming when a directory is given."""
+    path = Path(target).expanduser()
+    if target.endswith('/') or path.is_dir():
+        path = path / f'eval_{stem}.md'
+    return path
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -465,6 +540,20 @@ def main():
     ap.add_argument('--cpu', action='store_true', help='Force ONNX Runtime CPU EP')
     ap.add_argument('--max-images', type=int, help='Evaluate the first N sorted tiles (diagnostic)')
     ap.add_argument('--save-predictions', type=Path, help='Save raw predictions (eval_lsp npz format)')
+    ap.add_argument(
+        '--report',
+        help='Write a markdown report to this path (an existing directory or a '
+        'trailing slash gets an auto filename eval_<checkpoint>.md)',
+    )
+    ap.add_argument(
+        '--push-report',
+        action='store_true',
+        help='Upload the report to <results-repo>/results/ after writing it',
+    )
+    ap.add_argument(
+        '--results-repo',
+        help='HF dataset repo for --push-report (default: same as --graph-repo)',
+    )
     ap.add_argument('--build-engine', action='store_true', help='Build a TRT engine from --onnx via trtexec first')
     args = ap.parse_args()
 
@@ -485,6 +574,7 @@ def main():
     import json
 
     fold = args.fold
+    rotation = None
     if args.checkpoint is not None:
         rotation = rotation_of(args.checkpoint)
         fold = fold or ROTATIONS[rotation]
@@ -512,6 +602,8 @@ def main():
         )
     if args.save_predictions is not None and args.engine is not None:
         ap.error('--save-predictions is only supported with the ONNX backend')
+    if args.push_report and args.report is None:
+        ap.error('--push-report requires --report')
 
     if args.meta is None:
         artifact = args.onnx or args.engine
@@ -604,6 +696,7 @@ def main():
     if args.onnx is not None:
         session, providers = make_ort_session(args.onnx, use_cuda=not args.cpu, device_id=int(args.device))
         print(f'Loaded ONNX: {args.onnx} (providers: {providers})')
+        backend_label = f'ONNX Runtime ({providers[0] if isinstance(providers[0], str) else providers[0][0]})'
 
         def infer(images):
             blob = images.numpy()
@@ -613,6 +706,7 @@ def main():
     else:
         runner = TrtRunner(args.engine)
         print(f'Loaded TensorRT engine: {args.engine} (max_batch={runner.max_batch})')
+        backend_label = 'TensorRT engine (fp16)'
         if args.batch > runner.max_batch:
             raise SystemExit(f'--batch {args.batch} exceeds engine max batch {runner.max_batch}')
 
@@ -671,6 +765,7 @@ def main():
     print()
     print(f'{"tissue":<15}{"bDQ":>8}{"bSQ":>8}{"bPQ":>8}{"mPQ":>8}{"F1":>8}{"P":>8}{"R":>8}')
     bpq_list, mpq_list = [], []
+    tissue_rows = []
     for t in sorted(per_tissue):
         ts = per_tissue[t]
         s = ts.summary()
@@ -678,6 +773,7 @@ def main():
         bpq_list.append(s['bPQ'])
         mpq_list.append(s['mPQ'])
         name = TISSUE_NAMES[t] if t < len(TISSUE_NAMES) else str(t)
+        tissue_rows.append((name, s, (f1, p, r)))
         print(f'{name:<15}{s["bDQ"]:>8.4f}{s["bSQ"]:>8.4f}{s["bPQ"]:>8.4f}{s["mPQ"]:>8.4f}{f1:>8.4f}{p:>8.4f}{r:>8.4f}')
     if bpq_list:
         print(
@@ -691,6 +787,48 @@ def main():
     for k in ['bDQ', 'bSQ', 'bPQ', 'mDQ', 'mSQ', 'mPQ']:
         print(f'  {k}: {st[k]:.4f}')
     print(f'  F1: {f1:.4f}  P: {p:.4f}  R: {r:.4f}  (centroid, r=12, global)')
+
+    if args.report is not None:
+        from datetime import datetime
+
+        stem = args.checkpoint or Path(args.engine or args.onnx).stem
+        report_path = resolve_report_path(args.report, stem)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        macro = (float(np.mean(bpq_list)), float(np.mean(mpq_list)), len(bpq_list)) if bpq_list else None
+        context = {
+            'date': datetime.now().isoformat(timespec='seconds'),
+            'checkpoint': args.checkpoint or '-',
+            'rotation': rotation or '-',
+            'held-out fold': fold,
+            'images evaluated': str(len(ds)),
+            'GT mode': (
+                'dense parquet (PIL rasterization, EDT ownership)'
+                if args.dense_gt
+                else 'tile annotations (NOT eval_lsp comparable)'
+            ),
+            'GT parquet': str(parquet_path) if parquet_path else '-',
+            'backend': backend_label,
+            'artifact': str(args.engine or args.onnx),
+            'batch': str(args.batch),
+            'inference': f'{infer_ms:.1f} ms/img',
+            'GT instances': str(n_gt_total),
+            'raw predictions': str(n_pred_raw_total),
+        }
+        context.update(env_summary())
+        report_path.write_text(render_report(context, tissue_rows, st, (f1, p, r), macro))
+        print(f'Report: {report_path}')
+        if args.push_report:
+            from huggingface_hub import HfApi
+
+            repo = args.results_repo or args.graph_repo
+            HfApi().upload_file(
+                path_or_fileobj=str(report_path),
+                path_in_repo=f'results/{report_path.name}',
+                repo_id=repo,
+                repo_type='dataset',
+                commit_message=f'eval report {stem}',
+            )
+            print(f'Uploaded: https://huggingface.co/datasets/{repo}/blob/main/results/{report_path.name}')
 
 
 if __name__ == '__main__':

@@ -60,6 +60,11 @@ def main():
         default=None,
         help='Also upload exported deploy graphs (<key>.onnx + <key>.meta.json) to onnx/',
     )
+    ap.add_argument(
+        '--results-dir',
+        default=None,
+        help='Also upload evaluation reports (*.md) to results/',
+    )
     args = ap.parse_args()
     if not args.repo:
         ap.error('--repo or HF_REPO_ID is required')
@@ -71,7 +76,7 @@ def main():
 
     root = Path(args.transformed_dir)
     splits = [s.strip() for s in args.splits.split(',') if s.strip()]
-    if not splits and not args.graphs_dir and not args.with_parquet:
+    if not splits and not args.graphs_dir and not args.with_parquet and not args.results_dir:
         ap.error('--splits is empty and nothing else was requested')
 
     for split in splits:
@@ -112,6 +117,20 @@ def main():
             path_in_repo='onnx',
             allow_patterns=['*.onnx', '*.meta.json'],
             commit_message=f'Add {len(graphs)} ONNX deploy graphs',
+        )
+
+    if args.results_dir:
+        reports = sorted(Path(args.results_dir).glob('*.md'))
+        if not reports:
+            raise SystemExit(f'no *.md reports in {args.results_dir}')
+        print(f'Uploading {len(reports)} reports {args.results_dir} -> {args.repo}:results/ ...', flush=True)
+        api.upload_folder(
+            repo_id=args.repo,
+            repo_type='dataset',
+            folder_path=str(args.results_dir),
+            path_in_repo='results',
+            allow_patterns=['*.md'],
+            commit_message=f'Add {len(reports)} evaluation reports',
         )
 
     print(f'Done. Evaluate with: eval_lsp_deploy --checkpoint <key> --graph-repo {args.repo} ...')
