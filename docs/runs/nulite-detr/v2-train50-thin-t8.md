@@ -50,9 +50,14 @@ every prior run.
 
 | component | Train44 | Train50 |
 |---|---:|---:|
-| total | 15.27M | **6.16M** |
+| total | 15.27M | **6.20M** |
 | frozen oracle U-Net | 7.206M | 3.640M |
 | detection head | 8.066M | 2.519M |
+
+Totals are unique parameters (`sum(p.numel() for p in model.parameters())`).
+Measured from `last.pt`: 6.20M unique / 7.22M state_dict for Train50. The gap is
+the two aliased decoder layers (`detr_shared_layer_groups: 3`), which
+`state_dict()` lists twice.
 
 Train50 is 40% of the Train44 parameter count, and 46% of the un-thinned T8
 build (11.43M, six distinct layers at `hd` 256 / `d_ffn` 1024).
@@ -63,8 +68,8 @@ build (11.43M, six distinct layers at `hd` 256 / `d_ffn` 1024).
 
 | checkpoint | params | bPQ | bDQ | bSQ | mPQ | macro bPQ | macro mPQ | P | R |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **train50 last** | **6.16M** | 0.6337 | 0.7755 | 0.8025 | **0.4546** | 0.6532 | 0.4609 | 0.8222 | 0.7717 |
-| train50 best | 6.16M | 0.6314 | 0.7758 | 0.8001 | 0.4547 | 0.6488 | 0.4580 | 0.8111 | 0.7758 |
+| **train50 last** | **6.20M** | 0.6337 | 0.7755 | 0.8025 | **0.4546** | 0.6532 | 0.4609 | 0.8222 | 0.7717 |
+| train50 best | 6.20M | 0.6314 | 0.7758 | 0.8001 | 0.4547 | 0.6488 | 0.4580 | 0.8111 | 0.7758 |
 | train44 last | 15.27M | 0.6374 | 0.7795 | 0.8044 | 0.4544 | 0.6578 | 0.4617 | 0.8440 | 0.7616 |
 | train34 control | 24.7M | 0.6325 | 0.7759 | 0.8009 | 0.4476 | 0.6521 | 0.4578 | 0.8467 | 0.7583 |
 | train36 reference | 24.7M | 0.6274 | 0.7690 | 0.8007 | 0.4445 | 0.6458 | 0.4498 | 0.8555 | 0.7463 |

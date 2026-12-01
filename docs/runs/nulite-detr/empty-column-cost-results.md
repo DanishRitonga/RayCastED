@@ -14,7 +14,7 @@ Diagnostic, not a paper claim. One fold, one seed.
 | wall time | 23,828.8 s = **6.62 h** (71.8 s/epoch) |
 | epochs | 332 / 332 |
 | final validator bPQ (trajectory only) | 0.66013 vs control 0.66005 |
-| params | 9.55M (unchanged) |
+| params | 10.03M (unchanged) |
 
 The validator curve crossed the control repeatedly (ahead at ep 100–150,
 behind at 250, ahead at 265), i.e. seed-noise shaped. Only the held-out

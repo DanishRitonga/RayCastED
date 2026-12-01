@@ -6,7 +6,7 @@ the direct seed-map loss, added as an opt-in arm `train61_fgmap-seedloss`); see
 bar, so the control stays the baseline. **The current manuscript uses only the
 fg−bg binary plateau map; the centroid-potential map is unused for now** (the
 `fgcentroid` arm is kept as a future-work pointer, not as a result). Control is
-`train52_fastvit-t12` (9.55M params, held-out Fold3 bPQ 0.6372 / macro bPQ
+`train52_fastvit-t12` (10.03M params, held-out Fold3 bPQ 0.6372 / macro bPQ
 0.6566 / mPQ 0.4561 / F1 0.7987).
 
 ## Why this sweep

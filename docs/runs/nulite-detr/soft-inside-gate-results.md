@@ -42,7 +42,7 @@ bPQ in the T12 family (base 0.66005, range across the grid 0.65598–0.66198).
 | F1 (centroid r=12) | 0.7987 | 0.7957 | −0.0030 |
 | precision | 0.8270 | 0.8197 | −0.0073 |
 | recall | 0.7724 | 0.7730 | +0.0006 |
-| params | 9.55M | 9.55M | 0 |
+| params | 10.03M | 10.03M | 0 |
 
 `best.pt` diagnostic: bPQ 0.6340, bDQ 0.7775, bSQ 0.8021, mPQ 0.4563, macro
 bPQ 0.6527, macro mPQ 0.4592, F1 0.7938, P 0.8140, R 0.7746.

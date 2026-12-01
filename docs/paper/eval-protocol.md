@@ -20,7 +20,7 @@ numbers (LSP-DETR, LKCell, CellViT, …). Read this before reporting any metric.
 | `evals/eval_lsp.py` | dense parquet GT, no conf threshold, per-image PQ, per-tissue macro | **YES** |
 | `evals/eval_pannuke.py` | older global-PQ protocol, `conf=0.20`, polygon GT | no |
 | validator `fitness` (0.3·mAP50 + 0.7·bPQ) | polar same-center IoU proxy @ `conf=0.20`, on the **val** fold | no — used only for checkpoint selection |
-| `docs/runs/nulite-detr/*.md`, `docs/paper/benchmark.md` (historical) | training-fold-contaminated | no — do not cite |
+| `docs/archive/pre-detr-2026/*` (historical) | YOLO26/FCN era, `conf≈0.5`, polygon GT, training-fold-contaminated | no — do not cite |
 
 Contamination rule: a model may only be evaluated on a fold it was **not
 trained or validated on**. Historical `train18..36` "test" numbers were measured
