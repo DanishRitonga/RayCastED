@@ -48,6 +48,7 @@ from raycasted.evals.eval_lsp_deploy import (  # noqa: E402
     ROTATIONS,
     TrtRunner,
     fetch_hf_graph,
+    find_trt_engine,
     load_checkpoint_manifest,
     make_ort_session,
     make_trt_engine,
@@ -78,7 +79,14 @@ def _build_infer(artifact, args, kind):
     """Return (infer_fn, label, max_batch) for one artifact and backend."""
     if kind == 'onnx':
         session, providers = make_ort_session(artifact, use_cuda=not args.cpu, device_id=int(args.device))
-        label = f'ONNX Runtime ({providers[0] if isinstance(providers[0], str) else providers[0][0]})'
+        provider = providers[0] if isinstance(providers[0], str) else providers[0][0]
+        label = f'ONNX Runtime ({provider})'
+        if provider == 'CPUExecutionProvider' and not args.cpu:
+            print(
+                '  note: onnxruntime has no CUDA EP on this build (aarch64 wheels are CPU-only); '
+                'use TensorRT for GPU numbers',
+                flush=True,
+            )
 
         def infer(blob):
             return session.run(None, {'images': blob})
@@ -260,7 +268,10 @@ def _print_report(result):
 
 def _backend_short(result):
     """Short backend tag used in the sweep summary table."""
-    return 'trt' if 'TensorRT' in result['backend'] else 'ort'
+    backend = result['backend']
+    if 'TensorRT' in backend:
+        return 'trt'
+    return 'ort-cpu' if 'CPUExecutionProvider' in backend else 'ort-cuda'
 
 
 def _print_sweep(results):
@@ -375,6 +386,11 @@ def _render_sweep_markdown(results, args):
         }
         lines.append('| ' + ' | '.join(values[key] for key in kept) + ' |')
     lines += ['', 'FLOPs are the conv+matmul lower bound recorded at export (batch 1, 256x256).']
+    if any(_backend_short(r) == 'ort-cpu' for r in results):
+        lines.append(
+            '`ort-cpu` rows ran on the ONNX Runtime CPU backend: the aarch64 wheels ship no '
+            'CUDAExecutionProvider, so TensorRT is the GPU path on Jetson.'
+        )
     return '\n'.join(lines) + '\n'
 
 
@@ -419,14 +435,19 @@ def _run_sweep(args, targets):
                 print(f'\n=== {key} · ONNX Runtime ===', flush=True)
                 results.append(_benchmark(onnx_path, meta_path, args, 'onnx'))
                 continue
-            engine = onnx_path.with_suffix('.engine')
-            if not engine.is_file():
+            engine = find_trt_engine(onnx_path)
+            if engine is None:
                 if args.no_build_engine:
-                    raise SystemExit(f'{key}: {engine} is missing; drop --no-build-engine to build it')
+                    raise SystemExit(
+                        f'{key}: no engine at {onnx_path.with_suffix(".engine")}; '
+                        'drop --no-build-engine to build it'
+                    )
                 if shutil.which('trtexec') is None:
                     raise SystemExit('trtexec not found; add /usr/src/tensorrt/bin to PATH')
-                print(f'\n=== {key} · building TensorRT engine -> {engine} ===', flush=True)
-                make_trt_engine(str(onnx_path), args.batch, args.imgsz)
+                print(f'\n=== {key} · building TensorRT engine ===', flush=True)
+                engine = Path(make_trt_engine(str(onnx_path), args.batch, args.imgsz))
+            else:
+                print(f'\n=== {key} · reusing engine {engine.name} ===', flush=True)
             print(f'\n=== {key} · TensorRT engine ===', flush=True)
             results.append(_benchmark(engine, meta_path, args, 'trt'))
     return results

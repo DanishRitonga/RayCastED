@@ -367,6 +367,18 @@ class TrtRunner:
         return out
 
 
+def find_trt_engine(onnx_path: str | Path) -> Path | None:
+    """Return an existing engine for ``onnx_path`` (``<key>.engine`` or ``<key>.fp16.engine``)."""
+    onnx_path = Path(onnx_path)
+    for candidate in (
+        onnx_path.with_suffix('.engine'),
+        Path(f'{onnx_path.with_suffix("")}.fp16.engine'),
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def make_trt_engine(onnx_path: str, batch: int, imgsz: int = 256):
     """Build a TensorRT engine on-device with trtexec and return its path."""
     import shutil
@@ -581,10 +593,12 @@ def main():
         graphs_dir = Path(args.graphs_dir).expanduser()
         onnx_path = graphs_dir / 'onnx' / f'{args.checkpoint}.onnx'
         meta_path = onnx_path.with_suffix('.meta.json')
-        engine_path = onnx_path.with_suffix('.engine')
-        if args.build_engine and engine_path.is_file():
+        engine_path = find_trt_engine(onnx_path)
+        if args.build_engine and engine_path is not None:
             print(f'Using cached engine: {engine_path}', file=sys.stderr)
             args.engine = str(engine_path)
+            if args.meta is None and meta_path.is_file():
+                args.meta = str(meta_path)
         else:
             if not (onnx_path.is_file() and meta_path.is_file()):
                 print(
@@ -688,10 +702,18 @@ def main():
     )
 
     if args.build_engine:
-        if args.onnx is None:
-            ap.error('--build-engine requires --onnx')
-        args.engine = make_trt_engine(args.onnx, args.batch, crop)
-        args.onnx = None
+        if args.engine is not None:
+            pass  # already resolved and announced by the checkpoint branch
+        elif args.onnx is None:
+            ap.error('--build-engine requires --onnx or --checkpoint')
+        else:
+            cached = find_trt_engine(args.onnx)
+            if cached is not None:
+                print(f'Using cached engine: {cached}', file=sys.stderr)
+                args.engine = str(cached)
+            else:
+                args.engine = make_trt_engine(args.onnx, args.batch, crop)
+            args.onnx = None
 
     if args.onnx is not None:
         session, providers = make_ort_session(args.onnx, use_cuda=not args.cpu, device_id=int(args.device))
