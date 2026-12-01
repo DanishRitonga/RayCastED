@@ -14,7 +14,7 @@ Diagnostic, not a paper claim. One fold, one seed.
 **For this version of the manuscript, ONLY the fg−bg (binary plateau) seed map
 is used. The centroid-potential map is UNUSED for now.**
 
-- Every checkpoint behind a manuscript number — Train50 (T8 baseline), the
+- Every checkpoint behind a manuscript number — Train50 (T8 variant), the
   backbone sweep (T12 / S12 / SA12), the edgeNeXt variants, the T8 decoder grid,
   the T12 decoder grid, and all four matcher arms — was trained with
   `nuLiteT-fold1-sep-*.pt` and no `nulite_oracle_kind`, i.e. `oracle_kind:

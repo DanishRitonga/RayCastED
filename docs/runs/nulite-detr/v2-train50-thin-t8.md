@@ -1,7 +1,9 @@
-# Train50 — thin FastViT-T8 baseline
+# Train50 — thin FastViT-T8 (smaller variant)
 
-Held-out Fold3 result that establishes the light weight baseline. This run
-replaces the earlier FastViT-T12 reference series as the project baseline.
+Held-out Fold3 result for the parameter-efficiency variant of the baseline. The
+baseline itself is the T12 thin model (`train52_fastvit-t12`, fold3 bPQ 0.6372);
+this run is the same architecture with a smaller backbone, 6.20M unique
+parameters, and is what the 3-fold backbone table reports for `fastvit_t8`.
 
 ## Configuration
 

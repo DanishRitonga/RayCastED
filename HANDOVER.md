@@ -174,10 +174,11 @@ audited GT) is untouched by every mechanism tried.
 
 ## Checkpoints
 
-Baseline: Train50, thin FastViT-T8, 6.20M params,
-`output/v2/train50_thin-t8-aggressive/weights/last.pt` (held-out fold3 bPQ 0.6337).
-Reference for ablations: T12 control `output/v2/train52_fastvit-t12/weights/last.pt`
-(0.6372). CV backbones and arms live under `output/v2-r2/` and `output/v2-r3/`.
+Baseline: thin FastViT-T12, 10.03M params,
+`output/v2/train52_fastvit-t12/weights/last.pt` (held-out fold3 bPQ 0.6372).
+Smaller variant: Train50, thin FastViT-T8, 6.20M params,
+`output/v2/train50_thin-t8-aggressive/weights/last.pt` (0.6337).
+CV backbones and arms live under `output/v2-r2/` and `output/v2-r3/`.
 Jetson ladder (t8 + t12 × three rotations): `docs/jetson-checkpoints.yaml`.
 
 ## Next steps
@@ -210,11 +211,15 @@ Jetson ladder (t8 + t12 × three rotations): `docs/jetson-checkpoints.yaml`.
 
 ## Reproduction
 
-The user runs training. Baseline:
+The user runs training. Baseline (T12):
 
 ```bash
-SKIP_SEG=1 DET_NAME=train50_thin-t8-aggressive scripts/train_thin_t8.sh
+uv run python -m raycasted.pipeline --config main/pannuke-thin-t12.yaml \
+  --output output/v2 --stage train --epochs 600 --end 332 --batch 16 --device 0 \
+  --name train52_fastvit-t12
 ```
+
+Smaller variant (T8): `SKIP_SEG=1 DET_NAME=train50_thin-t8-aggressive scripts/train_thin_t8.sh`.
 
 CV detectors: `ROTATIONS="r2 r3" scripts/train_cv_detectors.sh`.
 CV ablations: `ROTATIONS="r2 r3" ARMS="noseedlevel nocontent nomargin seedloss" scripts/train_cv_ablations.sh`.

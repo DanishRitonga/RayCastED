@@ -77,7 +77,7 @@ remaining variance is detection/ownership.
 ## 2. Mechanism ablations (t12)
 
 One mechanism removed per arm, everything else fixed; the shared control is the
-r1/r2/r3 `fastvit_t12` runs from the table above (t12 is the reference backbone
+r1/r2/r3 `fastvit_t12` runs from the table above (t12 is the baseline backbone
 because its export/parity path is the validated one).
 
 | arm | change vs control |

@@ -30,7 +30,8 @@ training plans. It is the current experiment record.
 ## Current architecture
 
 NuLite-DETR is the current query-based **version of RayCastED**, not a separate
-project or model line. The baseline (Train50) is a thin model: a frozen
+project or model line. The baseline is a thin model, `fastvit_t12`; the smaller
+variant replaces only the backbone with `fastvit_t8`. A frozen
 NuLite U-Net produces the foreground map and also supplies `b3`/`b4`/`b5` to
 the DETR decoder through depthwise-pointwise fusion adapters, and the oracle is
 thawed from epoch 50 except for `np_head`. The decoder predicts a centroid plus
@@ -65,11 +66,13 @@ Main implementation files:
 - `raycasted/evals/eval_lsp.py` — the literature-facing evaluator.
 - `raycasted/evals/audit_lsp_cohorts.py` — per-nucleus failure cohorts.
 - `raycasted/evals/eval_lsp_deploy.py` — ONNX Runtime / TensorRT evaluator.
-- `main/pannuke-thin-t8.yaml` — the baseline recipe.
-- `main/pannuke-thin-t12.yaml` — the reference backbone recipe.
+- `main/pannuke-thin-t12.yaml` — the baseline recipe.
+- `main/pannuke-thin-t8.yaml` — the smaller variant, used for the
+  parameter-efficiency argument.
 - `main/pannuke-cv-fold{2,3}-{t8,t12,s12,sa12}.yaml` — the CV rotation recipes
   (identical to the `thin` recipes except `split_map` and `nulite_ckpt`).
-- `scripts/train_thin_t8.sh` — baseline two-stage seg-then-det runner.
+- `scripts/train_thin_t8.sh` — two-stage seg-then-det runner for the thin
+  recipes (scripted for the T8 variant).
 - `scripts/train_cv_oracles.sh` — ingest, transform and oracle training per
   rotation and backbone.
 - `scripts/train_cv_detectors.sh` — backbone CV sweep.
@@ -142,9 +145,9 @@ or state-dict sizes as parameter counts.
 
 **No backbone ranking is claimed.** The four backbones span 0.0033 mean bPQ
 while a single fold moves one backbone by up to 0.010 (rotation means r2 0.6398
-> r1 0.6368 > r3 0.6319; fold2 is the hard test fold). The thin t8 remains the
-reported baseline for the parameter-efficiency argument; t12 is the reference
-backbone for mechanism work. Reference gap: LSP-DETR bPQ 0.675 / mPQ 0.482.
+> r1 0.6368 > r3 0.6319; fold2 is the hard test fold). The thin t12 is the
+reported baseline; the thin t8 is the smaller variant, reported for the
+parameter-efficiency argument. Reference gap: LSP-DETR bPQ 0.675 / mPQ 0.482.
 
 Paired mechanism deltas over the three rotations (t12, one mechanism removed
 per arm):

@@ -50,7 +50,7 @@ only in `RayCastTileDataset._normalise()`.
 | `raycasted/model/train_nulite_seg.py` | standalone oracle trainer |
 | `raycasted/evals/eval_lsp.py` | the only literature-facing evaluator |
 | `raycasted/evals/eval_lsp_deploy.py` | the same protocol through ONNX Runtime / TensorRT |
-| `main/*.yaml` | recipes (`main/pannuke-thin-t8.yaml` is the baseline) |
+| `main/*.yaml` | recipes (`main/pannuke-thin-t12.yaml` is the baseline; `-thin-t8` is the smaller variant) |
 | `scripts/` | oracle, thin-model, CV and ablation runners |
 
 ## Commands
@@ -69,12 +69,12 @@ uv run python -m pytest tests/phase_6/test_loss.py::test_constructor -xvs
 # Pipeline stages
 uv run python -m raycasted.pipeline --config main/dataset.yaml --output output/ --stage ingest --dataset PanNuke
 uv run python -m raycasted.pipeline --config main/dataset.yaml --output output/ --stage transform
-uv run python -m raycasted.pipeline --config main/pannuke-thin-t8.yaml --output output/v2 \
+uv run python -m raycasted.pipeline --config main/pannuke-thin-t12.yaml --output output/v2 \
   --stage train --epochs 600 --end 332 --batch 16 --device 0
 
 # Held-out evaluation and cohort audit
 uv run python -m raycasted.evals.eval_lsp \
-  --weights output/v2/train50_thin-t8-aggressive/weights/last.pt \
+  --weights output/v2/train52_fastvit-t12/weights/last.pt \
   --data-dir output/v2/transformed/test \
   --parquet raycasted/data/dataset/PanNuke/data/fold3-00000-of-00001.parquet \
   --batch 8 --workers 0 --device 0 --save-predictions

@@ -15,7 +15,7 @@ and the deleted raw dump `docs/r1-t8.txt`.
 
 ## 1. Run records and model variants
 
-### 1.1 Train50 — thin FastViT-T8 baseline (current baseline)
+### 1.1 Train50 — thin FastViT-T8 (smaller variant; was the single-fold baseline)
 
 `main/pannuke-thin-t8.yaml`, derived from the Train44 control (`main/pannuke-frozen-thaw-full.yaml`). Inherited unchanged: frozen NuLite encoder-decoder (`detr_backbone: frozen`), depthwise-pointwise fusion adapters on the U-Net skip concats (`detr_frozen_adapter: true`), and staged thaw at epoch 50 (`detr_frozen_oracle_unfreeze_decoder: true`, `detr_frozen_thaw_warmup_epochs: 50`). The score head is not shared; `detr_shared_layer_groups: 3` covers transformer layers only.
 
