@@ -183,7 +183,39 @@ export `.meta.json`; FLOPs come from `torch.utils.flop_counter` on the eval
 graph, so they cover conv/matmul only and exclude deformable-attention grid
 sampling (a lower bound, batch 1 at 256x256).
 
+The ONNX Runtime rows on Jetson are CPU rows: the aarch64 `onnxruntime` wheels
+ship no `CUDAExecutionProvider` (and `onnxruntime-gpu` has no aarch64 build), so
+they are labelled `ort-cpu`. TensorRT is the GPU path and the only meaningful
+throughput number for the device.
+
 Timing notes: every iteration is synchronised, so numbers include TRT/ORT
 launch overhead; `--warmup` iterations are untimed; `--batch` sets the input
 shape, and for TensorRT it must not exceed the engine's max profile shape
 (built as `max(--batch, 8)` by `--build-engine`).
+
+## Visual samples
+
+`scripts/visualize_deploy.py` renders three separate PNGs per tile — the model
+input, the GT polygon overlay, and the raw argmax prediction overlay — each in
+its own folder:
+
+```
+<out-dir>/<checkpoint>/<tile>/input.png   gt.png   pred.png
+```
+
+```bash
+# 100 evenly spaced held-out tiles for both r1 models
+python scripts/visualize_deploy.py --images 100 --out-dir output/visuals
+
+# publish them to <repo>:visuals/<checkpoint>/
+python scripts/visualize_deploy.py --images 100 --push
+
+# Jetson: run the TensorRT engine instead of onnxruntime
+python scripts/visualize_deploy.py --trt --build-engine --images 100
+```
+
+The tile sample is deterministic (evenly spaced over the sorted fold listing),
+so re-running produces the same folders. Overlays use one colour per nucleus
+class for both GT and predictions, with a light fill and a full-opacity outline;
+predictions shown are the raw no-threshold `nc+1` argmax, matching the
+evaluation protocol.
