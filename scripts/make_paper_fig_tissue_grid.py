@@ -4,8 +4,8 @@ Selects, for every one of the 19 PanNuke tissues, a held-out tile that has many
 nuclei and high per-image bPQ, crops a 128 x 128 window from its 256 x 256 tile,
 and draws a 5 x 4 grid: 19 tissue cells plus a legend cell in slot 20.
 
-Left panel  : H&E crop + GT outline (white) + prediction outline (class colour)
-Right panel : the same H&E crop + GT outline in class colour (reference)
+Left panel  : H&E crop + GT outline in class colour
+Right panel : the same H&E crop + prediction outline in class colour
 
 The figure is written as a vector PDF (outlines and text vector; H&E crop is the
 only raster content) plus a 600 dpi PNG fallback.
@@ -236,7 +236,7 @@ def main():
 
         y_panel = y_top - LABEL_MM - PANEL_MM
 
-        # left: H&E + GT (white) + prediction (class colour)
+        # left: H&E + GT (class colour)
         ax = fig.add_axes([x0 / FIG_W_MM, y_panel / FIG_H_MM, PANEL_MM / FIG_W_MM, PANEL_MM / FIG_H_MM])
         ax.imshow(crop_img, extent=(0, CROP, CROP, 0), interpolation='nearest', zorder=0)
         ax.set_xlim(0, CROP)
@@ -248,13 +248,9 @@ def main():
             spine.set_color('#999999')
         for mask, label, inside in zip(gt_masks, gt_labels, contained):
             if inside:
-                draw_mask_outline(ax, mask, 'white', px_to_pt(2), oy, ox, halo=True)
-        for poly, label in zip(pred_polys, pred_labels):
-            if not _pred_visible(poly, oy, ox):
-                continue
-            draw_poly_outline(ax, poly, CLASS_HEX[label], px_to_pt(CLASS_STROKE_PX[label]), oy, ox)
+                draw_mask_outline(ax, mask, CLASS_HEX[label], px_to_pt(CLASS_STROKE_PX[label]), oy, ox)
 
-        # right: GT reference on white
+        # right: H&E + prediction (class colour)
         ax = fig.add_axes(
             [
                 (x0 + panel_left + PANEL_MM + PANEL_GAP_MM) / FIG_W_MM,
@@ -271,9 +267,10 @@ def main():
         for spine in ax.spines.values():
             spine.set_linewidth(0.25)
             spine.set_color('#999999')
-        for mask, label, inside in zip(gt_masks, gt_labels, contained):
-            if inside:
-                draw_mask_outline(ax, mask, CLASS_HEX[label], px_to_pt(CLASS_STROKE_PX[label]), oy, ox)
+        for poly, label in zip(pred_polys, pred_labels):
+            if not _pred_visible(poly, oy, ox):
+                continue
+            draw_poly_outline(ax, poly, CLASS_HEX[label], px_to_pt(CLASS_STROKE_PX[label]), oy, ox)
 
     # legend cell, slot 20 (bottom-right)
     x0 = MARGIN_MM + 4 * (grid_w + COL_GUTTER_MM)
