@@ -141,14 +141,14 @@ def draw_poly_outline(ax, poly, color, lw, oy, ox):
     ax.plot(x, y, color=color, lw=lw, solid_joinstyle='round', solid_capstyle='round', zorder=7)
 
 
-def select_images(cache, data_dir, parquet, min_gt=18):
-    """Pick one held-out tile per tissue: many nuclei, then best bPQ."""
+def select_images(cache, data_dir, parquet, min_gt=18, selection='best'):
+    """Pick one held-out tile per tissue: many nuclei, then best/median bPQ."""
     paths = cache['paths']
     offsets = cache['offsets']
     polygons = cache['polygons']
     labels = cache['labels']
     gt = ParquetGT(parquet)
-    best = {}
+    per_tissue = {}
     for i, name in enumerate(paths):
         roi = roi_id_from_path(str(name))
         gt_masks, gt_labels, tissue = gt.get(roi)
@@ -160,12 +160,19 @@ def select_images(cache, data_dir, parquet, min_gt=18):
         pq = _binary_pq(pred_masks, gt_masks)
         if pq is None:
             continue
-        bpq = float(pq[2])
-        # Rank on accuracy first, then on how many nuclei the tile carries.
-        key = (round(bpq, 4), n_gt)
-        if tissue not in best or key > best[tissue][0]:
-            best[tissue] = (key, i, bpq, n_gt)
-    return best, gt
+        per_tissue.setdefault(tissue, []).append((float(pq[2]), n_gt, i))
+
+    chosen = {}
+    for tissue, rows in per_tissue.items():
+        if selection == 'median':
+            target = float(np.median([row[0] for row in rows]))
+            # Closest to the tissue's median bPQ; prefer more nuclei on ties.
+            bpq, n_gt, idx = min(rows, key=lambda row: (abs(row[0] - target), -row[1]))
+            chosen[tissue] = ((round(bpq, 4), n_gt), idx, bpq, n_gt)
+        else:
+            bpq, n_gt, idx = max(rows, key=lambda row: (round(row[0], 4), row[1]))
+            chosen[tissue] = ((round(bpq, 4), n_gt), idx, bpq, n_gt)
+    return chosen, gt
 
 
 def main():
@@ -179,11 +186,12 @@ def main():
     )
     ap.add_argument('--out', type=Path, default=Path('docs/paper/per-tissue-gt-vs-prediction.pdf'))
     ap.add_argument('--min-gt', type=int, default=18)
+    ap.add_argument('--selection', choices=['best', 'median'], default='best')
     args = ap.parse_args()
 
     cache = np.load(args.cache)
-    chosen, gt = select_images(cache, args.data_dir, args.parquet, args.min_gt)
-    print(f'Selected {len(chosen)} tissues')
+    chosen, gt = select_images(cache, args.data_dir, args.parquet, args.min_gt, args.selection)
+    print(f'Selected {len(chosen)} tissues ({args.selection})')
     for tissue, (_, idx, bpq, n_gt) in sorted(chosen.items()):
         print(f'  {TISSUE_NAMES[tissue]:<14} roi={cache["paths"][idx]:<36} bPQ={bpq:.3f} n_gt={n_gt}')
 
