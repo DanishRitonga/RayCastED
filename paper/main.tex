@@ -44,8 +44,8 @@ Instance Segmentation in Histopathology Images%
 
 \begin{abstract}
 Nuclei instance segmentation models that are lightweight enough for edge
-deployment almost universally depend on post-hoc instance assembly --- NMS,
-watershed, or embedding clustering --- which adds a second, compounding cost
+deployment almost universally depend on post-hoc instance assembly (NMS,
+watershed, or embedding clustering), which adds a second, compounding cost
 on top of the network itself: cleanup that grows super-linearly with instance
 count, runs on the CPU at the edge, and depends on hand-tuned thresholds. We
 present RayCastED, a single-stage detector that makes the detection,
@@ -54,10 +54,10 @@ foreground prior supplies features and a foreground map to a one-to-one
 query decoder that predicts star-convex polygons (a centroid plus 64 radial
 distances) with an explicit empty (no-object)
 column $\varnothing$, so a query is kept only when a real class beats the
-empty logit --- no confidence threshold, no NMS, no
-clustering, no deduplication. On PanNuke under LSP-DETR's 3-fold
+empty logit: no
+confidence threshold, no NMS, no clustering, no deduplication. On PanNuke under LSP-DETR's 3-fold
 cross-validation protocol, RayCastED reaches $0.6362 \pm 0.0047$ binary panoptic
-quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M --- 0.039
+quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M: 0.039
 bPQ below the only other post-processing-free method at 22\% of its
 parameters, and within 0.020 of the closest post-processing-dependent model
 (HoVer-NeXt, 36.1M) at 28\% of its parameters. Paired 3-fold ablations
@@ -79,8 +79,8 @@ one-to-one assignment, edge deployment, panoptic quality.
 \section{Introduction}
 
 \textbf{The lightweight problem.} Nuclei segmentation is the entry point of
-computational pathology --- tumor grading, cellular composition, tumor-infiltrating-lymphocyte (TIL)
-scoring \cite{basu2024survey} --- and it is increasingly expected to run where the
+computational pathology (tumor grading, cellular composition,
+tumor-infiltrating-lymphocyte (TIL) scoring \cite{basu2024survey}), and it is increasingly expected to run where the
 slides are: on machines co-located with the scanner, not on GPU clusters.
 Privacy rules restrict moving patient data to the cloud
 \cite{saldanha2022swarm}, and centralized GPU infrastructure is prohibitive
@@ -91,15 +91,15 @@ the art: LKCell needs 163.8M parameters \cite{cui2024lkcell},
 CellViT-SAM-H 699.7M \cite{horst2024cellvit}, and even the leanest
 transformer-based detector on the PanNuke frontier,
 LSP-DETR, needs 45M \cite{pekar2026lsp}.
-The lightweight regime --- models under roughly 35M parameters that
-such devices can host --- is where the field's accuracy/size frontier is
+The lightweight regime (models under roughly 35M parameters that such
+devices can host) is where the field's accuracy/size frontier is
 thinnest, and where most clinical installations will have to operate.
 
 \textbf{Probing what lightweight models do instead.} How do existing
 lightweight models resolve individual nuclei, then? The answer is: not in
-the network. The network itself sets the primary compute bill --- parameters
-and FLOPs, which is what Table~\ref{tab:comparison}'s efficiency columns
-measure --- but the lightweight models add a \emph{second}, qualitatively
+the network. The network itself sets the primary compute bill (parameters and FLOPs,
+which is what Table~\ref{tab:comparison}'s efficiency columns measure), but
+the lightweight models add a \emph{second}, qualitatively
 different cost on top of it. Two patterns dominate. \emph{Multi-stage
 pipelines} split the task: a segmentation network produces a probability or
 distance field, and a second, hand-built stage converts it into instances.
@@ -114,7 +114,7 @@ The assembly stage compounds the network's cost: it grows super-linearly
 with instance count (the network's cost is fixed per tile, the cleanup's is
 not), its thresholds are hand-tuned per dataset, and it is where duplicate,
 split, and merge artifacts originate. On an edge device it also runs on the
-CPU the network just vacated --- the published whole-slide-image (WSI) timings range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
+CPU the network just vacated: the published whole-slide-image (WSI) timings range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
 \cite{pekar2026lsp}, a $15\times$ spread across models of nearly identical
 network cost that is consistent with assembly-chain cost. Every existing
 sub-45M model on the PanNuke frontier pays this tax; before this work, the
@@ -124,10 +124,10 @@ only post-processing-free method was 45M.
 RayCastED as an alternative: a lightweight model whose detection, ownership,
 and segmentation decisions are all made inside a single forward pass, with
 no multi-stage hand-off and no post-hoc assembly of any kind. A
-\emph{frozen foreground prior} --- a U-Net trained beforehand, per rotation
+\emph{frozen foreground prior}: a U-Net trained beforehand, per rotation
 (i.e., per cross-validation round; Sec.~\ref{sec:protocol}), as a
-foreground--background oracle --- supplies multi-scale features and
-a foreground map; its assembly pathway is deleted. A \emph{one-to-one query
+foreground--background separation oracle that supplies multi-scale features
+and a foreground map; its assembly pathway is deleted. A \emph{one-to-one query
 decoder} with 400 fixed grid queries makes duplicates structurally
 impossible \cite{pekar2026lsp}. And an \emph{explicit empty column with
 ownership margins} makes ``nothing here'' a learned decision rather than a
@@ -137,21 +137,21 @@ mechanism of the design.
 
 The contributions are:
 \begin{enumerate}
-\item A lightweight, fully end-to-end alternative at the frontier ---
+\item A lightweight, fully end-to-end alternative at the frontier:
 10.03M parameters / 24.97 GFLOPs $\rightarrow$ $0.6362 \pm 0.0047$ bPQ
 (0.6340 at 6.20M) on PanNuke 3-fold CV under LSP-DETR's protocol; 0.039 bPQ
 below the only other post-processing-free method at 22\% of its parameters,
 within 0.020 of the closest post-processing-dependent model, at 28\%
 of that model's parameters.
-\item Edge measurement --- 21.8--24.7 ms/image (TensorRT FP16, batch 8,
+\item Edge measurement: 21.8--24.7 ms/image (TensorRT FP16, batch 8,
 Jetson Orin Nano 8GB); the ONNX graph contains only raw decoder outputs, so
 the no-assembly claim holds in deployment, not just in training.
-\item Mechanism isolation --- paired 3-fold ablations with cohort-level
+\item Mechanism isolation: paired 3-fold ablations with cohort-level
 reading: the ownership margin pair is load-bearing ($-0.0085 \pm 0.0006$);
 the frozen prior acts through geometry ($-0.0038$ as a fourth
-cross-attention level), not through the decision ($+0.0009 \pm 0.0020$ ---
-null); direct map supervision is negative ($-0.0030 \pm 0.0003$).
-\item Residual-gap diagnosis --- polygon quality is saturated (bSQ flat
+cross-attention level), not through the decision ($+0.0009 \pm 0.0020$,
+a null); direct map supervision is negative ($-0.0030 \pm 0.0003$).
+\item Residual-gap diagnosis: polygon quality is saturated (bSQ flat
 0.8014--0.8089 across 12 runs); the gap to LSP-DETR lives in the foreground
 decision, quantified per class in Sec.~\ref{sec:perclass} and
 Sec.~\ref{sec:analysis}.
@@ -165,7 +165,7 @@ predicts radial distances per pixel and deduplicates with NMS
 HoVer-NeXt \cite{baumann2024hovernext} predict horizontal/vertical maps and
 separate instances by watershed; CPP-Net refines contour sampling
 \cite{chen2023cppnet}; NuLite compresses the HoVer-Net recipe to 12.05M
-parameters with FastViT \cite{tommasino2026nulite} --- and keeps the
+parameters with FastViT \cite{tommasino2026nulite}, and keeps the
 threshold, watershed, and morphological post-processing. The pattern is
 consistent: small models lean hardest on post-hoc cleanup. We remove the
 safety net entirely, which is only possible because ownership is structural.
@@ -184,7 +184,7 @@ detection, one-to-one assignment removes the need for NMS; SAP-DETR
 \cite{liu2023sapdetr} popularised dense query grids with local refinement,
 which LSP-DETR and this work both build on. We extend this to instance
 segmentation, where the decision is not only ``which query owns this
-nucleus'' but ``does anything exist here'' --- the margin pair acts directly
+nucleus'' but ``does anything exist here''; the margin pair acts directly
 on the latter.
 
 \section{Method}
@@ -214,7 +214,7 @@ serves as a fourth deformable cross-attention level plus the foreground-map
 scalar in the classification head. The oracle is frozen for the first 50
 epochs, then thawed except its prediction head, so the map keeps its
 pretrained semantics. Each rotation uses the oracle trained on its own train
-fold --- the binding is recorded in the checkpoint and re-checked at load
+fold; the binding is recorded in the checkpoint and re-checked at load
 time.
 
 \subsection{Query decoder}
@@ -252,7 +252,7 @@ losses are applied at every decoder layer through per-layer auxiliary heads:
 class head $W_c$, position and radius MLPs), and the \emph{ownership margin
 pair} (both weight 0.5, final layer): a matched query with local foreground
 evidence, or with detached polygon IoU $\geq 0.5$, is penalised for keeping
-a higher empty logit than its true class --- the margin between the maximum
+a higher empty logit than its true class: the margin between the maximum
 real-class logit and the empty-column logit (the \emph{fg$-\varnothing$}
 margin).
 
@@ -274,7 +274,7 @@ head. Five
 deformable decoder layers share three weight groups and refine 400 fixed
 grid queries into 66-dimensional radial polygons; per-layer heads provide
 auxiliary supervision. A query is kept only when a real class argmax exceeds
-the explicit empty column --- no threshold, NMS, clustering, or
+the explicit empty column: no threshold, NMS, clustering, or
 deduplication.}
 \label{fig:arch}
 \end{figure}
@@ -295,9 +295,9 @@ auxiliarily.}
 \section{Evaluation Protocol}
 \label{sec:protocol}
 PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19 tissues,
-5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations ---
-cross-validation rounds in which rotation $r_k$ holds out fold $k$ ($r_1
-\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3) ---
+5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
+(cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
+\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
 each with its own oracle. Metrics follow LSP-DETR \cite{pekar2026lsp}:
 binary panoptic quality bPQ and its per-class variant mPQ (``binary''
 meaning class-agnostic: any nucleus vs.\ background), each factored as
@@ -307,7 +307,7 @@ Hungarian matching at IoU $>0.5$, aggregated per tissue, and macro-averaged
 over the 19 tissues as the headline. Centroid F1 uses a 12-px matching
 radius, computed globally over all tiles.
 Overlapping pixels are assigned to the mask with the greatest Euclidean
-interior distance --- evaluator-side, matching LSP-DETR's test-time
+interior distance, evaluator-side, matching LSP-DETR's test-time
 treatment. We report final checkpoints (\texttt{last.pt}): a paired
 \texttt{best.pt} sweep over the 12 runs lost 0.0014 bPQ (better in 2/12);
 checkpoint selection on a plateau is noise.
@@ -324,7 +324,7 @@ polygons or contour samples); $\dagger$: reported runtime excludes post-processi
 $\ddagger$: not stated by NuLite, classified with the watershed family it
 uses; $\ast$: NuLite reports the average of three training sessions, not a
 held-out 3-fold CV, and its released checkpoints are trained on the full
-dataset --- quoted for context only. Our GFLOPs include the frozen oracle
+dataset, quoted for context only. Our GFLOPs include the frozen oracle
 forward (7.68--14.99 GFLOPs depending on variant).}
 \label{tab:comparison}
 \small
@@ -367,7 +367,7 @@ the efficiency frontier. Our t12 (FastViT-T12 backbone) sits 0.039 bPQ below LSP
 of its parameters; the closest post-processing-dependent model
 (HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
 parameters; NuLite-T, at near-equal
-parameters (12.05M vs.\ 10.03M, same FastViT encoder family), reaches 0.670 \emph{with} watershed --- under the protocol
+parameters (12.05M vs.\ 10.03M, same FastViT encoder family), reaches 0.670 \emph{with} watershed; under the protocol
 caveat, the concrete price of deleting the post-processing stage. The network column of the table separates the size axis, the
 post-processing column the assembly axis; RayCastED is the only method that
 is minimal on both.
@@ -395,7 +395,7 @@ Backbone & Params & GFLOPs & bPQ & mPQ \\
 Table~\ref{tab:backbone}: the four FastViT variants span 0.0033 bPQ while
 one fold moves a fixed backbone by 0.010; rotations dominate ($r_2$ 0.6398
 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319); fold 2 is hardest. No backbone ranking
-is claimed --- the finding is insensitivity, which is what licenses running
+is claimed; the finding is insensitivity, which licenses running
 all mechanism arms at t12 only.
 
 \begin{table*}[t]
@@ -434,16 +434,16 @@ IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct class,
 \emph{unmatched} = no query reaches IoU $>0.5$.) The margins do not add
 recall; they stop the one-to-one head from letting already-good polygons die
 in the empty column. The two margin terms are individually dispensable
-on a single-fold split (each inside $\pm0.002$) but jointly super-additive --- one requirement,
+on a single-fold split (each inside $\pm0.002$) but jointly super-additive: one requirement,
 implemented twice. \textbf{Map off the cross-attention levels:
 $-0.0038 \pm 0.0006$.} Matched count nearly unchanged ($-30$); polygon
 metrics drop (bSQ $-0.0034$). The frozen map buys geometry, not the
-decision. \textbf{Map off the score head: $+0.0009 \pm 0.0020$ --- null},
+decision. \textbf{Map off the score head: $+0.0009 \pm 0.0020$, a null},
 sign flips across folds; together with the above, the prior's action is
 localized to the attention path. \textbf{Direct map supervision on:
-$-0.0030 \pm 0.0003$ --- clean negative}: recall for precision with no
+$-0.0030 \pm 0.0003$, a clean negative}: recall for precision with no
 shape gain. A consistent arm's paired-delta sd is 0.0003--0.0006,
-$7$--$14\times$ below the cross-run sd --- effects of about 0.003 are
+$7$--$14\times$ below the cross-run sd; effects of about 0.003 are
 resolvable only because every arm is evaluated on the same three held-out
 folds as its control.
 
@@ -506,7 +506,7 @@ LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
 \label{sec:analysis}
 Across all 12 runs (4
 backbones $\times$ 3 rotations), bSQ is flat (0.8014--0.8089): polygon shape is not the
-bottleneck. The dominant failure is the foreground decision --- nuclei whose
+bottleneck. The dominant failure is the foreground decision: nuclei whose
 best raw query polygon already exceeds IoU 0.5 with ground truth but whose
 query stays empty. Fig.~\ref{fig:margin} shows the pooled audit
 (first 384 sorted tiles of each held-out fold, 8.9--9.2k GT instances): all
@@ -592,8 +592,8 @@ choice: accuracy through scale, or a small model whose instances are
 assembled after the network. RayCastED shows the choice is not forced: a one-to-one query head with an explicit empty column,
 margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
 6--10M parameters in a single forward pass, with measured edge latency and
-no post-processing anywhere. The margin pair --- the mechanism that keeps
-good polygons out of the empty column --- is the load-bearing design
+no post-processing anywhere. The margin pair, the mechanism that keeps
+good polygons out of the empty column, is the load-bearing design
 element, and the remaining frontier is the decision rule itself, not
 representation.
 
