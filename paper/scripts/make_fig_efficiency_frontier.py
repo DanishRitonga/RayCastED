@@ -20,7 +20,7 @@ matplotlib.rcParams['ps.fonttype'] = 42
 import matplotlib.pyplot as plt  # noqa: E402
 
 MM = 1 / 25.4
-FIG_W_MM, FIG_H_MM = 88.0, 62.0
+FIG_W_MM, FIG_H_MM = 88.0, 72.0
 
 # (name, params [M], bPQ, bPQ sd or None, style, label offset)
 STYLE_COMP = dict(marker='o', facecolor='none', edgecolor='#7F7F7F', linewidth=1.2, s=34)
@@ -50,7 +50,7 @@ OURS_COLOR = '#B23A48'
 def main() -> None:
     """Render F2, the parameter-vs-bPQ efficiency frontier."""
     fig, ax = plt.subplots(figsize=(FIG_W_MM * MM, FIG_H_MM * MM))
-    fig.subplots_adjust(left=0.16, right=0.98, bottom=0.17, top=0.97)
+    fig.subplots_adjust(left=0.16, right=0.98, bottom=0.30, top=0.97)
 
     ours = [(p, q) for name, p, q, *_ in POINTS if name is None or name.startswith('RayCastED')]
     ax.plot(
@@ -104,8 +104,9 @@ def main() -> None:
                    markeredgecolor=OURS_COLOR, markersize=5,
                    label='RayCastED (±1 sd)'),
     ]
-    ax.legend(handles=handles, loc='upper left', fontsize=6.0, frameon=False,
-              handletextpad=0.4, borderaxespad=0.2)
+    ax.legend(handles=handles, loc='upper left', bbox_to_anchor=(0.0, -0.20),
+              ncol=2, fontsize=6.0, frameon=False, handletextpad=0.4,
+              columnspacing=1.0, borderaxespad=0.0)
 
     out = Path(__file__).resolve().parent.parent / 'fig_efficiency_frontier'
     fig.savefig(out.with_suffix('.pdf'), dpi=600)
