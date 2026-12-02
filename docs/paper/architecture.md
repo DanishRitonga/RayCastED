@@ -40,8 +40,8 @@ Image (256x256, RGB)
   ├─ b1 + decoder0(image) → NP head → foreground map (256x256)
   ├─ fusion adapters on b3/b4/b5 (DW-PW, native stride restored) ─┐
   ├─ foreground map (+1 projected level) ─────────────────────────┤
-  └─ NuLite DETR decoder ─────────────────────────────────────────┘ → (B, 400, 68)
-       polygons (cx, cy, 64 rays) + class (5 + empty)
+  └─ NuLite DETR decoder ─────────────────────────────────────────┘ → polygons (B, 400, 66)
+                                                                    + class logits (B, 400, 6)
 ```
 
 ### Pipeline stages
@@ -52,7 +52,7 @@ Image (256x256, RGB)
 | Decoder | NuLite-parity upsample (bottleneck + decoder1–4) | `b5`(256,st16) `b4`(128,st8) `b3`(64,st4) `b1`(64,st1) |
 | Map head | `NPHead`: Conv(128→32)→BN→ReLU→Conv(32→1) on `cat(b1, decoder0(x))` | foreground logits (B,1,256,256) |
 | Fusion adapters | per level: DW 3×3 → BN → GELU → PW 1×1 → ConvTranspose(×2) | `b3/b4/b5` at native stride, projected to `hd` |
-| DETR head | `NuLiteDETRDecoder` — 400 grid queries, 5 layers / 3 weight groups | (B, 400, 68) = [cx,cy,d0..d63,logits] |
+| DETR head | `NuLiteDETRDecoder` — 400 grid queries, 5 layers / 3 weight groups | polygons (B, 400, 66) + class logits (B, 400, 6), column 5 = empty |
 
 ### Encoder–decoder and the oracle
 
@@ -120,16 +120,20 @@ queries are kept.
 - **Per-layer heads**: polygon MLP (66-dim) + class head (`nc + 1`, explicit empty
   column). Only the final layer is used at inference; intermediates are supervised
   through per-layer matching.
-- **Inference**: one forward pass → (B, 400, 68). A query is kept only when a real class
+- **Inference**: one forward pass → polygons `(B, 400, 66)` plus raw class logits
+  `(B, 400, 6)`. A query is kept only when a real class
   argmax exceeds the empty column; `conf = 1 − P(empty)` is a ranking score, never a
   threshold. No NMS, no anchor decode, no deduplication.
 
 ### Loss & matching
 
-- **Matching**: Hungarian (scipy `linear_sum_assignment`) **per image**, class-aware, with
-  cost = `λ_cls·focal(class)` + `λ_ray·(|Δrays| + |Δxy|)` + `λ_piou·(1 − pIoU)` +
-  `cost_inside·1[centroid ∉ GT polygon]`, `cost_inside = 10` (the single change that took
-  early bPQ from 0.30 to 0.67). The empty column does not participate in matching — it is
+- **Matching**: Hungarian (`scipy.linear_sum_assignment`) **per image**, class-aware,
+  in LSP-DETR's cost form (shipped via `detr_matcher_lsp`; the `detr_cost_inside = 10`
+  knob belongs to the unused legacy matcher branch): cost = `focal(class)` + `|Δcentroid|₁`
+  + `mean |log r̂ − log r|` with the radial target measured from the **predicted** centroid,
+  plus `9999·1[centroid ∉ GT polygon]` — a hard veto, the device that took early bPQ from
+  0.30 to 0.67. There is no IoU term in the cost; `−log pIoU` is a loss term on matched
+  pairs, not a matching cost. The empty column does not participate in matching — it is
   learned purely through the classification loss and the margins below.
 - **Per-layer matching**: the matcher is re-run per decoder layer (DINO/LSP-DETR scheme) so
   every layer's aux loss uses its own assignment (`detr_per_layer_match`).
@@ -226,7 +230,7 @@ flowchart LR
         L5 --> R5["polygon head 66-dim"]
         L5 --> C5["class head 5 + empty"]
     end
-    OUT["(B, 400, 68) — no NMS"]
+    OUT["polygons (B, 400, 66) + logits (B, 400, 6) — no NMS"]
 
     IMG --> S1
     S4 --> BN

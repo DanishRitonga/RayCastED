@@ -22,9 +22,10 @@ the forward pass returns polygons.
 
 **Object representation.** Every instance is a star-convex polygon: a centroid,
 64 radial distances sampled uniformly in angle, and a class. The polygon is the
-mask. This keeps the output a fixed 68-dimensional vector per query
-(`cx, cy, d0…d63, logits`) regardless of nucleus size, and makes segmentation
-quality measurable per instance without rasterising during training.
+mask. This keeps the output fixed-size — a 66-dimensional polygon per query
+(`cx, cy, d0…d63`) plus a separate `nc+1` column of class logits — regardless of
+nucleus size, and makes segmentation quality measurable per instance without
+rasterising during training.
 
 **Frozen prior instead of a backbone-FPN.** A DETR model normally builds its
 multi-scale features from a generic backbone followed by a feature pyramid. Here
@@ -68,10 +69,14 @@ re-encoded and fed back as the next query state (centroid and log-radii), so
 refinement is iterative in polygon space rather than a single regression. Every
 layer is supervised, but only the last one is used at inference.
 
-**Supervision.** Queries are assigned by class-aware Hungarian matching on a
-cost combining focal class cost, centroid distance, ray distance, polygon IoU,
-and an inner-mask term of 10 that dominates when the predicted centroid falls
-outside the ground-truth polygon (LSP-DETR's device). The loss has five parts:
+**Supervision.** Queries are assigned by class-aware Hungarian matching with the
+LSP-DETR cost (shipped via `detr_matcher_lsp`): focal class cost, centroid L1,
+log-space radial distance measured from the predicted centroid, and a 9999 hard
+veto when the predicted centroid falls outside the ground-truth polygon. There
+is no IoU term in the matching cost — the `−log pIoU` term is a loss on matched
+pairs — and the empty column does not participate in matching; it is learned
+only through the classification loss and the margins. (`detr_cost_inside: 10.0`
+belongs to the unused legacy matcher branch.) The loss has five parts:
 focal over `nc+1` with an explicit learned *empty* column, Huber centroid,
 log-space ray L1, `-log pIoU`, and two ownership-margin terms that penalise a
 matched query for keeping a higher empty-column logit than its true class — one
@@ -80,7 +85,8 @@ queries with `pIoU >= 0.5`. The empty column is a real output class, which is
 what makes "nothing here" a decision the network learns to make rather than a
 score cutoff applied afterwards.
 
-**Inference.** One forward pass yields `(B, 400, 68)`. A query is kept only when
+**Inference.** One forward pass yields `(B, 400, 66)` polygons and `(B, 400, 6)`
+class logits. A query is kept only when
 a real class argmax exceeds the empty column; polygons are rasterised directly
 from their rays. No threshold, no NMS, no deduplication, no clustering.
 
