@@ -69,6 +69,11 @@ single-fold ranking (s12 > t12 > t8 on r1) does not survive rotation, so no
 backbone ranking is claimed; sa12 has the best mean bPQ and the tightest spread
 but only +0.0033 over t8, well inside one fold sd.
 
+Matcher note: `detr_matcher_lsp: true` entered `main/pannuke-thin-t12.yaml` on
+2026-11-03, so the r1 backbone runs (2026-10-31…11-02) used the legacy matching
+cost while r2/r3 and every mechanism arm used the LSP cost; the paired deltas
+replicate across both, and the r1 row is kept pending a post-review re-run.
+
 Fold2 is the hard test fold (lowest bPQ/mPQ on every backbone, largest
 `good_suppressed_bg` cohort 1,308–1,419 vs 1,062–1,180 on r1/r2). SQ is flat
 across all 12 runs (0.8014–0.8089), so polygon quality is saturated and the

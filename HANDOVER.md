@@ -135,6 +135,11 @@ is the run's test fold (`nulite_allow_fold_leak` overrides deliberately).
 Unique parameters; `state_dict()` reports ~1.0M more because the two aliased
 decoder layers (groups of 3) are listed twice.
 
+Matcher note: `detr_matcher_lsp: true` entered this recipe on 2026-11-03, so the r1
+backbone runs (2026-10-31…11-02) used the legacy matching cost while r2/r3 and every
+mechanism arm used the LSP cost; the paired deltas replicate across both, and the r1
+row is kept for continuity pending a post-review re-run.
+
 The four backbones span 0.0033 bPQ while a change of test fold moves a fixed backbone
 by up to 0.010 (rotation means r2 0.6398 > r1 0.6368 > r3 0.6319). **No backbone
 ranking is claimed.** Fold2 is the hard test fold; fold1 is the easy one. bSQ is flat
