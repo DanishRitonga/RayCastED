@@ -164,9 +164,11 @@ def select_images(cache, data_dir, parquet, min_gt=18, selection='best'):
 
     chosen = {}
     for tissue, rows in per_tissue.items():
-        if selection == 'median':
+        if selection in ('median', 'p75'):
             target = float(np.median([row[0] for row in rows]))
-            # Closest to the tissue's median bPQ; prefer more nuclei on ties.
+            if selection == 'p75':
+                target = float(np.percentile([row[0] for row in rows], 75))
+            # Closest to the tissue's target bPQ; prefer more nuclei on ties.
             bpq, n_gt, idx = min(rows, key=lambda row: (abs(row[0] - target), -row[1]))
             chosen[tissue] = ((round(bpq, 4), n_gt), idx, bpq, n_gt)
         else:
@@ -186,7 +188,7 @@ def main():
     )
     ap.add_argument('--out', type=Path, default=Path('docs/paper/per-tissue-gt-vs-prediction.pdf'))
     ap.add_argument('--min-gt', type=int, default=18)
-    ap.add_argument('--selection', choices=['best', 'median'], default='best')
+    ap.add_argument('--selection', choices=['best', 'median', 'p75'], default='best')
     args = ap.parse_args()
 
     cache = np.load(args.cache)
