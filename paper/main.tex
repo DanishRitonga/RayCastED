@@ -1,5 +1,5 @@
-% Venue: to be decided (journal vs. IEEE conference); A4 conference layout for now.
 \documentclass[conference,a4paper]{IEEEtran}
+% Venue: to be decided (journal vs. IEEE conference); A4 conference layout for now.
 \IEEEoverridecommandlockouts
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
@@ -50,8 +50,8 @@ on top of the network itself: cleanup that grows super-linearly with instance
 count, runs on the CPU at the edge, and depends on hand-tuned thresholds. We
 present RayCastED, a single-stage detector that makes the detection,
 ownership, and segmentation decisions directly in one forward pass: a frozen
-foreground prior supplies features and a foreground map to a one-to-one
-query decoder that predicts star-convex polygons (a centroid plus 64 radial
+foreground prior supplies features and a foreground map to a one-to-one query
+decoder that predicts star-convex polygons (a centroid plus 64 radial
 distances) with an explicit empty (no-object)
 column $\varnothing$, so a query is kept only when a real class beats the
 empty logit: no
@@ -78,9 +78,12 @@ one-to-one assignment, edge deployment, panoptic quality.
 
 \section{Introduction}
 
+\subsection{Problem Formulation}
+
 \textbf{The lightweight problem.} Nuclei segmentation is the entry point of
 computational pathology (tumor grading, cellular composition,
-tumor-infiltrating-lymphocyte (TIL) scoring \cite{basu2024survey}), and it is increasingly expected to run where the
+tumor-infiltrating-lymphocyte (TIL) scoring \cite{basu2024survey}), and it is
+increasingly expected to run where the
 slides are: on machines co-located with the scanner, not on GPU clusters.
 Privacy rules restrict moving patient data to the cloud
 \cite{saldanha2022swarm}, and centralized GPU infrastructure is prohibitive
@@ -97,9 +100,9 @@ thinnest, and where most clinical installations will have to operate.
 
 \textbf{Probing what lightweight models do instead.} How do existing
 lightweight models resolve individual nuclei, then? The answer is: not in
-the network. The network itself sets the primary compute bill (parameters and FLOPs,
-which is what Table~\ref{tab:comparison}'s efficiency columns measure), but
-the lightweight models add a \emph{second}, qualitatively
+the network. The network itself sets the primary compute bill (parameters and
+FLOPs, which is what Table~\ref{tab:comparison}'s efficiency columns
+measure), but the lightweight models add a \emph{second}, qualitatively
 different cost on top of it. Two patterns dominate. \emph{Multi-stage
 pipelines} split the task: a segmentation network produces a probability or
 distance field, and a second, hand-built stage converts it into instances.
@@ -114,13 +117,16 @@ The assembly stage compounds the network's cost: it grows super-linearly
 with instance count (the network's cost is fixed per tile, the cleanup's is
 not), its thresholds are hand-tuned per dataset, and it is where duplicate,
 split, and merge artifacts originate. On an edge device it also runs on the
-CPU the network just vacated: the published whole-slide-image (WSI) timings range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
+CPU the network just vacated: the published whole-slide-image (WSI) timings
+range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
 \cite{pekar2026lsp}, a $15\times$ spread across models of nearly identical
 network cost that is consistent with assembly-chain cost. Every existing
 sub-45M model on the PanNuke frontier pays this tax; before this work, the
 only post-processing-free method was 45M.
 
-\textbf{RayCastED: lightweight and fully end-to-end.} This paper presents
+\subsection{Contribution: RayCastED}
+
+This paper presents
 RayCastED as an alternative: a lightweight model whose detection, ownership,
 and segmentation decisions are all made inside a single forward pass, with
 no multi-stage hand-off and no post-hoc assembly of any kind. A
@@ -154,10 +160,10 @@ a null); direct map supervision is negative ($-0.0030 \pm 0.0003$).
 \item Residual-gap diagnosis: polygon quality is saturated (bSQ flat
 0.8014--0.8089 across 12 runs); the gap to LSP-DETR lives in the foreground
 decision, quantified per class in Sec.~\ref{sec:perclass} and
-Sec.~\ref{sec:analysis}.
+Sec.~\ref{sec:failure}.
 \end{enumerate}
 
-\section{Related Work}
+\subsection{Related Work}
 
 \textbf{Lightweight models and their post-processing dependency.} StarDist
 predicts radial distances per pixel and deduplicates with NMS
@@ -189,35 +195,36 @@ on the latter.
 
 \section{Method}
 
+\subsection{RayCastED Model}
+
 Fig.~\ref{fig:arch} shows the full architecture and
 Fig.~\ref{fig:layer} one decoder layer in detail.
 
-\subsection{Object representation}
+\subsubsection{Star-Convex Object Representation}
 Each nucleus is a star-convex polygon: a centroid and 64 radial distances
 sampled at uniform angles \cite{schmidt2018stardist,xie2020polarmask}. The
 detector emits two tensors: polygons $(B, 400, 66)$ for a batch of $B$
-tiles (i.e.\
-$cx, cy, d_0,\ldots,d_{63}$) and class logits $(B, 400, 6)$ (five nucleus
-classes plus an explicit empty column, independent sigmoid heads).
-Per-instance quality is measurable without rasterization, and the output
-size is fixed regardless of nucleus count.
+tiles (i.e.\ $cx, cy, d_0,\ldots,d_{63}$) and class logits $(B, 400, 6)$
+(five nucleus classes plus an explicit empty column, independent sigmoid
+heads). Per-instance quality is measurable without rasterization, and the
+output size is fixed regardless of nucleus count.
 
-\subsection{Frozen foreground prior}
+\subsubsection{Frozen Foreground Prior}
 A modified NuLite U-Net \cite{tommasino2026nulite} is first trained alone,
 per rotation, as a foreground--background separation oracle on the training
 fold; its instance-assembly pathway is deleted. The detector then consumes
-its outputs two ways: depthwise--pointwise (DW-PW) fusion adapters tap the raw
-encoder--decoder fusion concatenations \emph{before} upsampling (restoring
-native strides $\rightarrow$ the $b_3/b_4/b_5$ feature levels, strides
-8/16/32, at the decoder's hidden width of 192), and the foreground map
-serves as a fourth deformable cross-attention level plus the foreground-map
-scalar in the classification head. The oracle is frozen for the first 50
-epochs, then thawed except its prediction head, so the map keeps its
-pretrained semantics. Each rotation uses the oracle trained on its own train
-fold; the binding is recorded in the checkpoint and re-checked at load
-time.
+its outputs two ways: depthwise--pointwise (DW-PW) fusion adapters tap the
+raw encoder--decoder fusion concatenations \emph{before} upsampling
+(restoring native strides $\rightarrow$ the $b_3/b_4/b_5$ feature levels,
+strides 8/16/32, at the decoder's hidden width of 192), and the foreground
+map serves as a fourth deformable cross-attention level plus the
+foreground-map scalar in the classification head. The oracle is frozen for
+the first 50 epochs, then thawed except its prediction head, so the map
+keeps its pretrained semantics. Each rotation uses the oracle trained on its
+own train fold; the binding is recorded in the checkpoint and re-checked at
+load time.
 
-\subsection{Query decoder}
+\subsubsection{Query Decoder}
 400 queries sit on a fixed $20\times20$ grid (LSP-DETR's
 minimum-nucleus-size construction: every nucleus above minimum extent
 contains an anchor \cite{pekar2026lsp}). Five deformable transformer layers
@@ -228,7 +235,7 @@ stencil around its predicted centroid; the projection is zero-initialised so
 the module starts as an identity. Cell confinement keeps each centroid
 inside its grid cell.
 
-\subsection{Loss and matching}
+\subsubsection{Set-Prediction Loss and Matching}
 Matching is Hungarian, per image, class-aware, in LSP-DETR's cost form:
 \begin{equation}
 \begin{split}
@@ -241,10 +248,11 @@ where $\hat r$ and $r$ are the predicted and ground-truth radial
 distances, and the radial target is measured from the \emph{predicted}
 centroid. The hard veto (LSP-DETR's inner-mask veto) dominates
 misassignment; the empty column does not participate in
-matching, and there is no IoU term in the cost. The loss combines focal over the $nc{+}1$ logits ($nc{=}5$ real
+matching, and there is no IoU term in the cost. The loss combines focal over
+the $nc{+}1$ logits ($nc{=}5$ real
 classes plus $\varnothing$) with empty weight 2.0 \cite{lin2017focal}, Huber
-centroid
-($\delta{=}0.05$, weight 500), log-space ray $L_1$ against analytical rays
+centroid ($\delta{=}0.05$, weight 500), log-space ray $L_1$ against
+analytical rays
 recomputed from the detached predicted centroid (weight 14), the polar
 IoU between predicted and ground-truth rays ($-\log$ pIoU, weight 3.0)
 \cite{xie2020polarmask}, per-layer matching (the Hungarian assignment and
@@ -256,26 +264,24 @@ a higher empty logit than its true class: the margin between the maximum
 real-class logit and the empty-column logit (the \emph{fg$-\varnothing$}
 margin).
 
-\subsection{Inference}
+\subsubsection{Inference}
 One forward pass; keep a query iff a real-class argmax beats the empty
-column $\varnothing$. $1-P(\varnothing)$ is a ranking score only. No threshold, no NMS, no
-clustering, no deduplication.
+column $\varnothing$. $1-P(\varnothing)$ is a ranking score only.
 
 \begin{figure}[t]
 \centering
 \fbox{\parbox[c][0.42\columnwidth][c]{0.9\columnwidth}{\centering
 \small Architecture figure (drawn manually)}}
-\caption{RayCastED overview. A NuLite U-Net is trained per rotation as a foreground--background
-oracle on the training fold, frozen for the first 50 epochs and then thawed
-except its prediction head; the detector consumes its fusion features
-through DW-PW adapters ($b_3$--$b_5$) and its foreground map as a fourth
-cross-attention level plus the foreground-map scalar in the classification
-head. Five
-deformable decoder layers share three weight groups and refine 400 fixed
-grid queries into 66-dimensional radial polygons; per-layer heads provide
-auxiliary supervision. A query is kept only when a real class argmax exceeds
-the explicit empty column: no threshold, NMS, clustering, or
-deduplication.}
+\caption{RayCastED overview. A NuLite U-Net is trained per rotation as a
+foreground--background oracle on the training fold, frozen for the first 50
+epochs and then thawed except its prediction head; the detector consumes its
+fusion features through DW-PW adapters ($b_3$--$b_5$) and its foreground map
+as a fourth cross-attention level plus the foreground-map scalar in the
+classification head. Five deformable decoder layers share three weight
+groups and refine 400 fixed grid queries into 66-dimensional radial
+polygons; per-layer heads provide auxiliary supervision. A query is kept
+only when a real class argmax exceeds the explicit empty column: no
+threshold, NMS, clustering, or deduplication.}
 \label{fig:arch}
 \end{figure}
 
@@ -292,27 +298,35 @@ auxiliarily.}
 \label{fig:layer}
 \end{figure}
 
-\section{Evaluation Protocol}
-\label{sec:protocol}
-PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19 tissues,
-5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
-(cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
-\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
-each with its own oracle. Metrics follow LSP-DETR \cite{pekar2026lsp}:
-binary panoptic quality bPQ and its per-class variant mPQ (``binary''
-meaning class-agnostic: any nucleus vs.\ background), each factored as
+\subsection{Evaluation Metrics}
+Metrics follow LSP-DETR \cite{pekar2026lsp}: binary panoptic quality bPQ and
+its per-class variant mPQ (``binary'' meaning class-agnostic: any nucleus
+vs.\ background), each factored as
 $\mathrm{PQ} = \mathrm{DQ} \cdot \mathrm{SQ}$ (detection quality $\times$
 segmentation quality; hence bDQ and bSQ). Per-image bPQ/mPQ are computed by
 Hungarian matching at IoU $>0.5$, aggregated per tissue, and macro-averaged
 over the 19 tissues as the headline. Centroid F1 uses a 12-px matching
 radius, computed globally over all tiles.
-Overlapping pixels are assigned to the mask with the greatest Euclidean
-interior distance, evaluator-side, matching LSP-DETR's test-time
-treatment. We report final checkpoints (\texttt{last.pt}): a paired
-\texttt{best.pt} sweep over the 12 runs lost 0.0014 bPQ (better in 2/12);
-checkpoint selection on a plateau is noise.
+
+\subsection{Experiments}
+\label{sec:protocol}
+
+\subsubsection{Dataset and Rotations}
+PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19 tissues,
+5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
+(cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
+\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
+each with its own oracle trained on that rotation's training fold.
+
+\subsubsection{Implementation and Checkpoint Selection}
+All runs use an identical schedule (332 epochs at batch 16). We report
+final checkpoints (\texttt{last.pt}): a paired \texttt{best.pt} sweep over
+the 12 runs lost 0.0014 bPQ (better in 2/12); checkpoint selection on a
+plateau is noise.
 
 \section{Results}
+
+\subsection{Comparison with the State of the Art}
 
 \begin{table*}[t]
 \centering
@@ -320,12 +334,13 @@ checkpoint selection on a plateau is noise.
 numbers from LSP-DETR's tables \cite{pekar2026lsp}; LKCell metrics were
 recomputed there from official logs. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); $\dagger$: reported runtime excludes post-processing;
-$\ddagger$: not stated by NuLite, classified with the watershed family it
-uses; $\ast$: NuLite reports the average of three training sessions, not a
-held-out 3-fold CV, and its released checkpoints are trained on the full
-dataset, quoted for context only. Our GFLOPs include the frozen oracle
-forward (7.68--14.99 GFLOPs depending on variant).}
+polygons or contour samples); $\dagger$: reported runtime excludes
+post-processing; $\ddagger$: not stated by NuLite, classified with the
+watershed family it uses; $\ast$: NuLite reports the average of three
+training sessions, not a held-out 3-fold CV, and its released checkpoints
+are trained on the full dataset, quoted for context only. Our GFLOPs
+include the frozen oracle forward (7.68--14.99 GFLOPs depending on
+variant).}
 \label{tab:comparison}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -361,123 +376,27 @@ a single fold moves a fixed backbone by up to 0.010.}
 \label{fig:frontier}
 \end{figure}
 
-\subsection{Anchor comparison and compute cost}
 Table~\ref{tab:comparison} and Fig.~\ref{fig:frontier} place the model on
-the efficiency frontier. Our t12 (FastViT-T12 backbone) sits 0.039 bPQ below LSP-DETR at 22\%
+the efficiency frontier. Our t12 (FastViT-T12 backbone) sits 0.039 bPQ below
+LSP-DETR at 22\%
 of its parameters; the closest post-processing-dependent model
 (HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
 parameters; NuLite-T, at near-equal
-parameters (12.05M vs.\ 10.03M, same FastViT encoder family), reaches 0.670 \emph{with} watershed; under the protocol
-caveat, the concrete price of deleting the post-processing stage. The network column of the table separates the size axis, the
-post-processing column the assembly axis; RayCastED is the only method that
-is minimal on both.
+parameters (12.05M vs.\ 10.03M, same FastViT encoder family), reaches 0.670
+\emph{with} watershed; under the protocol caveat, that is
+the concrete price of deleting the post-processing stage. The network column
+of the table separates the size axis, the post-processing column the
+assembly axis; RayCastED is the only method that is minimal on both.
 
-\begin{table}[t]
-\centering
-\caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
-variance). GFLOPs include the oracle forward. No ranking is claimed.}
-\label{tab:backbone}
-\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrcc}
-\toprule
-Backbone & Params & GFLOPs & bPQ & mPQ \\
-\midrule
-\texttt{fastvit\_t8}   & 6.20M  & 16.69 & \makecell{0.6340\\$\pm$0.0036} & \makecell{0.4564\\$\pm$0.0050} \\
-\texttt{fastvit\_t12}  & 10.03M & 24.97 & \makecell{0.6362\\$\pm$0.0047} & \makecell{0.4590\\$\pm$0.0077} \\
-\texttt{fastvit\_s12}  & 11.95M & 26.58 & \makecell{0.6371\\$\pm$0.0054} & \makecell{0.4575\\$\pm$0.0057} \\
-\texttt{fastvit\_sa12} & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Backbone sweep}
-Table~\ref{tab:backbone}: the four FastViT variants span 0.0033 bPQ while
-one fold moves a fixed backbone by 0.010; rotations dominate ($r_2$ 0.6398
-$>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319); fold 2 is hardest. No backbone ranking
-is claimed; the finding is insensitivity, which licenses running
-all mechanism arms at t12 only.
-
-\begin{table*}[t]
-\centering
-\caption{Paired mechanism ablations (t12, one mechanism removed per arm,
-each against its rotation-matched control; $\Delta$ in absolute PQ
-fractions ($\times100$ = PQ points), $\Delta$P/R in absolute fractions,
-cohorts = audited nuclei; the $\Delta$macro mPQ column is the per-tissue
-macro delta). $\Delta$macro mPQ sds are
-derived from the per-rotation tables by the same paired method that
-reproduces the $\Delta$bPQ entries.}
-\label{tab:mechanisms}
-\small
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lrrrrrrrrr}
-\toprule
-Arm & $\Delta$bPQ & $\Delta$macro mPQ & $\Delta$bSQ & $\Delta$bDQ & $\Delta$P & $\Delta$R & matched & suppr. & unm. \\
-\midrule
-margins off          & $-0.0085_{\pm0.0006}$ & $-0.0045_{\pm0.0020}$ & $+0.0023$ & $-0.0147$ & $+0.050$ & $-0.046$ & $-447$ & $+482$ & $-482$ \\
-map off cross-attn levels & $-0.0038_{\pm0.0006}$ & $-0.0057_{\pm0.0025}$ & $-0.0034$ & $-0.0019$ & $+0.002$ & $-0.004$ & $-30$  & $+25$ & $-1$ \\
-map supervision on   & $-0.0030_{\pm0.0003}$ & $-0.0035_{\pm0.0031}$ & $-0.0007$ & $-0.0036$ & $+0.013$ & $-0.014$ & $-123$ & $+108$ & $-116$ \\
-map off score head   & $+0.0009_{\pm0.0020}$ & $-0.0014_{\pm0.0036}$ & $+0.0011$ & $+0.0005$ & $-0.002$ & $+0.003$ & $+24$  & $-19$ & $+28$ \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\subsection{Mechanism ablations}
-Table~\ref{tab:mechanisms} and Fig.~\ref{fig:deltas}.
-\textbf{Margins off: $-0.0085 \pm 0.0006$ bPQ.} Negative in all three rotations (spread 0.0011); the effect, $-0.0085$,
-is about $14\times$ the paired sd. Shapes improve
-without it (bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R
-$-0.046$, P $+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed, $-482$
-unmatched. (Cohorts are audited ground-truth nuclei with a best raw-query
-IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct class,
-\emph{suppressed} = well-formed but decoded as $\varnothing$,
-\emph{unmatched} = no query reaches IoU $>0.5$.) The margins do not add
-recall; they stop the one-to-one head from letting already-good polygons die
-in the empty column. The two margin terms are individually dispensable
-on a single-fold split (each inside $\pm0.002$) but jointly super-additive: one requirement,
-implemented twice. \textbf{Map off the cross-attention levels:
-$-0.0038 \pm 0.0006$.} Matched count nearly unchanged ($-30$); polygon
-metrics drop (bSQ $-0.0034$). The frozen map buys geometry, not the
-decision. \textbf{Map off the score head: $+0.0009 \pm 0.0020$, a null},
-sign flips across folds; together with the above, the prior's action is
-localized to the attention path. \textbf{Direct map supervision on:
-$-0.0030 \pm 0.0003$, a clean negative}: recall for precision with no
-shape gain. A consistent arm's paired-delta sd is 0.0003--0.0006,
-$7$--$14\times$ below the cross-run sd; effects of about 0.003 are
-resolvable only because every arm is evaluated on the same three held-out
-folds as its control.
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{fig_paired_deltas.pdf}
-\caption{Paired mechanism deltas against the rotation-matched t12 control
-(baseline = 0). Bars: $\Delta$bPQ ($\pm$ paired sd) and $\Delta$macro mPQ
-($\pm$ paired sd, derived). Only the ownership margin pair is both large
-and consistent; the score-head arm is a null whose sign flips across folds.}
-\label{fig:deltas}
-\end{figure*}
-
-\subsection{Per-class results}
+\subsection{Per-Class Performance}
 \label{sec:perclass}
-Table~\ref{tab:perclass} reports per-category PQ and centroid-detection
-F1. Despite the aggregate bPQ gap, the per-class centroid-F1 profile is
-competitive: Dead F1 0.492 matches HoVer-NeXt and exceeds LSP-DETR (0.474),
-LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
-(0.697) and leads CellViT/LKCell ($\approx$0.59); Connective 0.602 trails
-HoVer-NeXt (0.646) and LSP-DETR (0.627) but leads CellViT/LKCell (0.535);
-Neoplastic (0.722) and Epithelial (0.736) sit within 0.02 of the best.
-Per-category PQ does not follow: the same divergence between detection
-quality and category-level PQ that LSP-DETR reported for itself. Dead is fold-noise-dominated (65--97 images per fold contain Dead;
-our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
-PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
-Table~\ref{tab:perclass}).
 
 \begin{table}[t]
 \centering
-\caption{Per-category PQ (top) and detection F1 (bottom), 3-fold PanNuke.
+\caption{Per-category PQ (top) and centroid-detection F1 (bottom), 3-fold
+PanNuke, in percent ($\times100$ of the fractions used elsewhere).
 Comparator columns from \cite{pekar2026lsp}; ours: mean $\pm$ sd over
-rotations; PQ and F1 in percent ($\times100$ of the fractions used
-elsewhere).}
+rotations.}
 \label{tab:perclass}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -502,28 +421,163 @@ LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
 \end{tabular}
 \end{table}
 
-\section{Analysis: Where the Remaining Error Lives}
-\label{sec:analysis}
-Across all 12 runs (4
-backbones $\times$ 3 rotations), bSQ is flat (0.8014--0.8089): polygon shape is not the
-bottleneck. The dominant failure is the foreground decision: nuclei whose
-best raw query polygon already exceeds IoU 0.5 with ground truth but whose
-query stays empty. Fig.~\ref{fig:margin} shows the pooled audit
-(first 384 sorted tiles of each held-out fold, 8.9--9.2k GT instances): all
-suppressed nuclei have best-query IoU $>0.5$, with best fg$-\varnothing$ margins spread from effectively $0$ down
-to $-9.9$ (median $-1.7$); the decision is
-usually decisive, not a near tie. Fig.~\ref{fig:counts} shows
-the margin pair is the mechanism that directly attacks it: without the
-margins, 457--514 more well-formed polygons per rotation die in the empty
-column. Classification errors are the second cohort (\emph{wrong\_type}),
-quantified per class in Table~\ref{tab:perclass} and untouched by every
-mechanism tried (Connective 27.2\% of matched nuclei type-wrong,
-Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%, Epithelial 10.0\%; 3,188
-total across the pooled audits). The binding constraint is the one-to-one
-decision rule itself, not representation capacity: consistent with this,
-capacity knobs (decoder geometry, 18 configurations, 0.0032 spread, ranking
-not transferring across widths) and matcher-cost variants were all tried
-without moving the frontier.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{tissue_grid.pdf}
+\caption{Per-tissue qualitative results on the held-out fold (rotation $r_1$,
+t12 baseline). Left: ground truth; right: model prediction (raw $nc{+}1$
+argmax, no confidence threshold, NMS, or deduplication). For each tissue we
+show the tile whose per-tile bPQ is closest to that tissue's 75th percentile
+among tiles with $\geq18$ nuclei; the $128\times128$ px crop is the window
+containing the most fully contained ground-truth nuclei. Outlines are
+colored by nucleus class.}
+\label{fig:tissue}
+\end{figure}
+
+Table~\ref{tab:perclass} reports per-category PQ and centroid-detection
+F1, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.
+Despite
+the aggregate bPQ gap, the per-class centroid-F1 profile is
+competitive: Dead F1 0.492 matches HoVer-NeXt and exceeds LSP-DETR (0.474),
+LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
+(0.697) and leads CellViT/LKCell ($\approx$0.59); Connective 0.602 trails
+HoVer-NeXt (0.646) and LSP-DETR (0.627) but leads CellViT/LKCell (0.535);
+Neoplastic (0.722) and Epithelial (0.736) sit within 0.02 of the best.
+Per-category PQ does not follow: the same divergence between detection
+quality and category-level PQ that LSP-DETR reported for itself. Dead is
+fold-noise-dominated (65--97 images per fold contain Dead;
+our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
+PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
+Table~\ref{tab:perclass}).
+
+\subsection{Edge Deployment}
+
+\begin{table}[t]
+\centering
+\caption{Edge deployment: network-only latency (TensorRT FP16, batch 8,
+Jetson Orin Nano 8GB, JetPack 6.2). Latency-only; accuracy
+re-verification pending.}
+\label{tab:deploy}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Run & Params & GFLOPs & ms/image & img/s \\
+\midrule
+r1, t8   & 6.20M  & 16.69 & 21.8 & 45.9 \\
+r1, t12  & 10.03M & 24.97 & 24.7 & 40.5 \\
+r2, t8   & 6.20M  & 16.69 & 22.3 & 44.8 \\
+r2, t12  & 10.03M & 24.97 & 24.2 & 41.3 \\
+r3, t8   & 6.20M  & 16.69 & 21.9 & 45.7 \\
+r3, t12  & 10.03M & 24.97 & 24.6 & 40.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The exported ONNX graph contains only the raw decoder outputs
+($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
+decode contract is reproduced host-side and is constant-cost: there is
+nothing to post-process except rasterization and evaluator-side overlap
+resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8),
+Table~\ref{tab:deploy}. For scale: the comparators' published whole-slide
+timings (TCGA, H100)
+range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net), with
+post-processing included where reported \cite{pekar2026lsp}; ours has no
+post-processing to include.
+
+\section{Discussion}
+
+\subsection{Backbone Sweep}
+
+\begin{table}[t]
+\centering
+\caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
+variance). GFLOPs include the oracle forward. No ranking is claimed.}
+\label{tab:backbone}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrcc}
+\toprule
+Backbone & Params & GFLOPs & bPQ & mPQ \\
+\midrule
+\texttt{fastvit\_t8}   & 6.20M  & 16.69 & \makecell{0.6340\\$\pm$0.0036} & \makecell{0.4564\\$\pm$0.0050} \\
+\texttt{fastvit\_t12}  & 10.03M & 24.97 & \makecell{0.6362\\$\pm$0.0047} & \makecell{0.4590\\$\pm$0.0077} \\
+\texttt{fastvit\_s12}  & 11.95M & 26.58 & \makecell{0.6371\\$\pm$0.0054} & \makecell{0.4575\\$\pm$0.0057} \\
+\texttt{fastvit\_sa12} & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:backbone}: the four FastViT variants span 0.0033 bPQ while
+one fold moves a fixed backbone by 0.010; rotations dominate ($r_2$ 0.6398
+$>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319); fold 2 is hardest. No backbone ranking
+is claimed; the finding is insensitivity, which licenses running all
+mechanism arms at t12 only.
+
+\subsection{Mechanism Ablations}
+
+\begin{table*}[t]
+\centering
+\caption{Paired mechanism ablations (t12, one mechanism removed per arm,
+each against its rotation-matched control; $\Delta$ in absolute PQ
+fractions ($\times100$ = PQ points), $\Delta$P/R in absolute fractions,
+cohorts = audited nuclei; the $\Delta$macro mPQ column is the per-tissue
+macro delta).}
+\label{tab:mechanisms}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Arm & $\Delta$bPQ & $\Delta$macro mPQ & $\Delta$bSQ & $\Delta$bDQ & $\Delta$P & $\Delta$R & matched & suppr. & unm. \\
+\midrule
+margins off          & $-0.0085_{\pm0.0006}$ & $-0.0045_{\pm0.0020}$ & $+0.0023$ & $-0.0147$ & $+0.050$ & $-0.046$ & $-447$ & $+482$ & $-482$ \\
+map off cross-attn levels & $-0.0038_{\pm0.0006}$ & $-0.0057_{\pm0.0025}$ & $-0.0034$ & $-0.0019$ & $+0.002$ & $-0.004$ & $-30$  & $+25$ & $-1$ \\
+map supervision on   & $-0.0030_{\pm0.0003}$ & $-0.0035_{\pm0.0031}$ & $-0.0007$ & $-0.0036$ & $+0.013$ & $-0.014$ & $-123$ & $+108$ & $-116$ \\
+map off score head   & $+0.0009_{\pm0.0020}$ & $-0.0014_{\pm0.0036}$ & $+0.0011$ & $+0.0005$ & $-0.002$ & $+0.003$ & $+24$  & $-19$ & $+28$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_paired_deltas.pdf}
+\caption{Paired mechanism deltas against the rotation-matched t12 control
+(baseline = 0). Bars: $\Delta$bPQ ($\pm$ paired sd) and $\Delta$macro mPQ
+($\pm$ paired sd, derived). Only the ownership margin pair is both large
+and consistent; the score-head arm is a null whose sign flips across folds.}
+\label{fig:deltas}
+\end{figure*}
+
+Table~\ref{tab:mechanisms} and Fig.~\ref{fig:deltas}.
+\textbf{Margins off: $-0.0085 \pm 0.0006$ bPQ.} Negative in all three
+rotations (spread 0.0011); the effect, $-0.0085$,
+is about $14\times$ the paired sd. Shapes improve
+without it (bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R
+$-0.046$, P $+0.050$). Cohorts: $-447$ matched, $+482$
+well-formed-but-suppressed, $-482$
+unmatched. (Cohorts are audited ground-truth nuclei with a best raw-query
+IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct class,
+\emph{suppressed} = well-formed but decoded as $\varnothing$,
+\emph{unmatched} = no query reaches IoU $>0.5$.)
+The margins do not add
+recall; they stop the one-to-one head from letting already-good polygons die
+in the empty column. The two margin terms are individually dispensable
+on a single-fold split (each inside $\pm0.002$) but jointly super-additive:
+one requirement,
+implemented twice. \textbf{Map off the cross-attention levels:
+$-0.0038 \pm 0.0006$.} Matched count nearly unchanged ($-30$); polygon
+metrics drop (bSQ $-0.0034$). The frozen map buys geometry, not the
+decision. \textbf{Map off the score head: $+0.0009 \pm 0.0020$, a null}
+whose sign flips across folds; together with the above, the prior's action
+is localized to the attention path. \textbf{Direct map supervision on:
+$-0.0030 \pm 0.0003$, a clean negative}: recall for precision with no
+shape gain. A consistent arm's paired-delta sd is 0.0003--0.0006,
+$7$--$14\times$ below the cross-run sd; effects of about 0.003 are
+resolvable only because every arm is evaluated on the same three held-out
+folds as its control.
+
+\subsection{Failure Analysis: The Foreground Decision}
+\label{sec:failure}
 
 \begin{figure}[t]
 \centering
@@ -543,40 +597,32 @@ polygons per rotation die in the empty column.}
 \label{fig:counts}
 \end{figure}
 
-\section{Deployment}
-The exported ONNX graph contains only the raw decoder outputs
-($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
-decode contract is reproduced host-side and is constant-cost: there is
-nothing to post-process except rasterization and evaluator-side overlap resolution.
-On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), Table~\ref{tab:deploy}.
-For scale: the comparators' published whole-slide timings (TCGA, H100)
-range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net), with
-post-processing included where reported \cite{pekar2026lsp}; ours has no
-post-processing to include.
+Across all 12 runs (4
+backbones $\times$ 3 rotations), bSQ is flat (0.8014--0.8089): polygon
+shape is not the
+bottleneck. The dominant failure is the foreground decision: nuclei whose
+best raw query polygon already exceeds IoU 0.5 with ground truth but whose
+query stays empty. Fig.~\ref{fig:margin} shows the pooled audit
+(first 384 sorted tiles of each held-out fold, 8.9--9.2k GT instances): all
+suppressed nuclei have best-query IoU $>0.5$, with best fg$-\varnothing$
+margins spread from effectively $0$ down
+to $-9.9$ (median $-1.7$); the decision is
+usually decisive, not a near tie. Fig.~\ref{fig:counts} shows
+the margin pair is the mechanism that directly attacks it: without the
+margins, 457--514 more well-formed polygons per rotation die in the empty
+column. Classification errors are the second cohort (\emph{wrong\_type}),
+quantified per class in Table~\ref{tab:perclass} and untouched by every
+mechanism tried (Connective 27.2\% of matched nuclei type-wrong,
+Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%, Epithelial 10.0\%; 3,188
+total across the pooled audits). The binding constraint is the one-to-one
+decision rule itself, not representation capacity: consistent with this,
+capacity knobs (decoder
+geometry, 18 configurations, 0.0032 spread, ranking not transferring across
+widths) and matcher-cost variants were all tried
+without moving the frontier.
 
-\begin{table}[t]
-\centering
-\caption{Edge deployment: network-only latency (TensorRT FP16, batch 8,
-Jetson Orin Nano 8GB, JetPack 6.2). Latency-only; accuracy
-re-verification pending.}
-\label{tab:deploy}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrr}
-\toprule
-Run & Params & GFLOPs & ms/image & img/s \\
-\midrule
-r1, t8   & 6.20M  & 16.69 & 21.8 & 45.9 \\
-r1, t12  & 10.03M & 24.97 & 24.7 & 40.5 \\
-r2, t8   & 6.20M  & 16.69 & 22.3 & 44.8 \\
-r2, t12  & 10.03M & 24.97 & 24.2 & 41.3 \\
-r3, t8   & 6.20M  & 16.69 & 21.9 & 45.7 \\
-r3, t12  & 10.03M & 24.97 & 24.6 & 40.7 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\subsection{Limitations}
 
-\section{Limitations}
 The gap to LSP-DETR is open ($-0.039$ bPQ); we claim the contract and the
 cost, not parity. sd throughout is fold variance; seed noise has never been
 measured. Mechanism arms are t12-only, licensed by backbone insensitivity.
@@ -589,7 +635,8 @@ through the evaluation chain.
 \section{Conclusion}
 In the lightweight regime, nuclei segmentation has so far forced a
 choice: accuracy through scale, or a small model whose instances are
-assembled after the network. RayCastED shows the choice is not forced: a one-to-one query head with an explicit empty column,
+assembled after the network. RayCastED shows the choice is not forced: a
+one-to-one query head with an explicit empty column,
 margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
 6--10M parameters in a single forward pass, with measured edge latency and
 no post-processing anywhere. The margin pair, the mechanism that keeps
