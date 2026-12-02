@@ -8,9 +8,8 @@
 > (identifiers listed in the References section). Figures F1a/F1b are being
 > redrawn by the author; F2–F5 are produced.
 
-**Title.** RayCastED: A RayCast End-to-End Query Model for Lightweight,
-NMS-Free Nuclei Instance Segmentation in Histopathology Images
-*(thesis-paper title style: "RayCastED: ..." + descriptive phrase)*
+**Title.** RayCastED: A Query-Based Model for End-to-End Lightweight Nuclei
+Instance Segmentation in Histopathology Images
 
 **Authors.** Danish D. Ritonga; *[TODO: advisor/author list]*
 
