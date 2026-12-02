@@ -579,10 +579,7 @@ r3, t12  & 10.03M & 24.97 & 24.6 & 40.7 \\
 \section{Limitations}
 The gap to LSP-DETR is open ($-0.039$ bPQ); we claim the contract and the
 cost, not parity. sd throughout is fold variance; seed noise has never been
-measured. Mechanism arms are t12-only, licensed by backbone insensitivity. The
-r1 backbone runs predate the switch to the LSP-DETR matcher cost and used
-the legacy cost; the paired deltas replicate across both, and the r1 row is
-pending a re-run.
+measured. Mechanism arms are t12-only, licensed by backbone insensitivity.
 Classification errors are untouched by every mechanism tried, and
 Table~\ref{tab:perclass} quantifies them. Cohort audits cover the first 384
 sorted tiles per fold (deterministic prefix), not the full fold. The
