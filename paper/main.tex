@@ -1,3 +1,4 @@
+% Venue: to be decided (journal vs. IEEE conference); A4 conference layout for now.
 \documentclass[conference,a4paper]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{cite}
@@ -25,7 +26,7 @@ Instance Segmentation in Histopathology Images%
 \IEEEauthorblockA{\textit{Department of Electrical and} \\
 	\textit{Information Engineering}\\ \textit{Universitas Gadjah Mada} \\
 	Yogyakarta, Indonesia \\
-	danishdhiaurrahmanritonga@mail.ugm.ac.id}
+	danishritonga@gmail.com}
 \and
 \IEEEauthorblockN{2\textsuperscript{nd} Ridwan Wicaksono}
 \IEEEauthorblockA{\textit{Department of Electrical and} \\
@@ -78,20 +79,21 @@ one-to-one assignment, edge deployment, panoptic quality.
 \section{Introduction}
 
 \textbf{The lightweight problem.} Nuclei segmentation is the entry point of
-computational pathology --- tumor grading, cellular composition, TIL scoring
-\cite{basu2024survey} --- and it is increasingly expected to run where the
+computational pathology --- tumor grading, cellular composition, tumor-infiltrating-lymphocyte (TIL)
+scoring \cite{basu2024survey} --- and it is increasingly expected to run where the
 slides are: on machines co-located with the scanner, not on GPU clusters.
 Privacy rules restrict moving patient data to the cloud
 \cite{saldanha2022swarm}, and centralized GPU infrastructure is prohibitive
 for all but the largest centers \cite{verghese2023computational}. The
 natural deployment target is an embedded accelerator such as the Jetson Orin
-Nano, whose memory and power budget cap models at a small fraction of what
-the state of the art consumes: LKCell needs 163.8M parameters
-\cite{cui2024lkcell}, CellViT-SAM-H 699.7M \cite{horst2024cellvit}, and even the leanest transformer-based detector on the PanNuke frontier,
+Nano, whose memory and power budget cap models far below the state of
+the art: LKCell needs 163.8M parameters \cite{cui2024lkcell},
+CellViT-SAM-H 699.7M \cite{horst2024cellvit}, and even the leanest
+transformer-based detector on the PanNuke frontier,
 LSP-DETR, needs 45M \cite{pekar2026lsp}.
-The lightweight regime --- models under roughly 35M parameters that these
-devices can actually host --- is where the field's accuracy/size frontier is
-thinnest, and it is where most clinical installations will have to operate.
+The lightweight regime --- models under roughly 35M parameters that
+such devices can host --- is where the field's accuracy/size frontier is
+thinnest, and where most clinical installations will have to operate.
 
 \textbf{Probing what lightweight models do instead.} How do existing
 lightweight models resolve individual nuclei, then? The answer is: not in
@@ -112,8 +114,7 @@ The assembly stage compounds the network's cost: it grows super-linearly
 with instance count (the network's cost is fixed per tile, the cleanup's is
 not), its thresholds are hand-tuned per dataset, and it is where duplicate,
 split, and merge artifacts originate. On an edge device it also runs on the
-CPU the network just vacated --- the published whole-slide timings range
-from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
+CPU the network just vacated --- the published whole-slide-image (WSI) timings range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
 \cite{pekar2026lsp}, a $15\times$ spread across models of nearly identical
 network cost that is consistent with assembly-chain cost. Every existing
 sub-45M model on the PanNuke frontier pays this tax; before this work, the
@@ -122,8 +123,7 @@ only post-processing-free method was 45M.
 \textbf{RayCastED: lightweight and fully end-to-end.} This paper presents
 RayCastED as an alternative: a lightweight model whose detection, ownership,
 and segmentation decisions are all made inside a single forward pass, with
-no multi-stage hand-off and no post-hoc assembly of any kind --- no
-confidence threshold, no NMS, no clustering, no deduplication. A
+no multi-stage hand-off and no post-hoc assembly of any kind. A
 \emph{frozen foreground prior} --- a U-Net trained beforehand, per rotation
 (i.e., per cross-validation round; Sec.~\ref{sec:protocol}), as a
 foreground--background oracle --- supplies multi-scale features and
@@ -132,8 +132,8 @@ decoder} with 400 fixed grid queries makes duplicates structurally
 impossible \cite{pekar2026lsp}. And an \emph{explicit empty column with
 ownership margins} makes ``nothing here'' a learned decision rather than a
 threshold: two margin terms penalise matched queries that keep a higher
-empty logit than their true class, which we show is the single
-load-bearing mechanism of the design.
+empty logit than their true class, which we show is the load-bearing
+mechanism of the design.
 
 The contributions are:
 \begin{enumerate}
@@ -466,7 +466,7 @@ LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
 (0.697) and leads CellViT/LKCell ($\approx$0.59); Connective 0.602 trails
 HoVer-NeXt (0.646) and LSP-DETR (0.627) but leads CellViT/LKCell (0.535);
 Neoplastic (0.722) and Epithelial (0.736) sit within 0.02 of the best.
-Per-category PQ does not follow --- the same divergence between detection
+Per-category PQ does not follow: the same divergence between detection
 quality and category-level PQ that LSP-DETR reported for itself. Dead is fold-noise-dominated (65--97 images per fold contain Dead;
 our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
 PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
@@ -511,7 +511,7 @@ best raw query polygon already exceeds IoU 0.5 with ground truth but whose
 query stays empty. Fig.~\ref{fig:margin} shows the pooled audit
 (first 384 sorted tiles of each held-out fold, 8.9--9.2k GT instances): all
 suppressed nuclei have best-query IoU $>0.5$, with best fg$-\varnothing$ margins spread from effectively $0$ down
-to $-9.9$ (median $-1.7$) --- the decision is
+to $-9.9$ (median $-1.7$); the decision is
 usually decisive, not a near tie. Fig.~\ref{fig:counts} shows
 the margin pair is the mechanism that directly attacks it: without the
 margins, 457--514 more well-formed polygons per rotation die in the empty
@@ -520,9 +520,9 @@ quantified per class in Table~\ref{tab:perclass} and untouched by every
 mechanism tried (Connective 27.2\% of matched nuclei type-wrong,
 Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%, Epithelial 10.0\%; 3,188
 total across the pooled audits). The binding constraint is the one-to-one
-decision rule itself, not representation capacity --- which is why capacity
-knobs (decoder geometry, 18 configurations, 0.0032 spread, ranking not
-transferring across widths) and matcher-cost variants were all closed
+decision rule itself, not representation capacity: consistent with this,
+capacity knobs (decoder geometry, 18 configurations, 0.0032 spread, ranking
+not transferring across widths) and matcher-cost variants were all tried
 without moving the frontier.
 
 \begin{figure}[t]
@@ -546,12 +546,13 @@ polygons per rotation die in the empty column.}
 \section{Deployment}
 The exported ONNX graph contains only the raw decoder outputs
 ($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
-decode contract is reproduced host-side and is constant-cost --- there is
+decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap resolution.
 On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), Table~\ref{tab:deploy}.
-For scale: the published WSI pipeline timings of the comparators range from
-1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net), with post-processing
-included \cite{pekar2026lsp}; ours has no post-processing to include.
+For scale: the comparators' published whole-slide timings (TCGA, H100)
+range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net), with
+post-processing included where reported \cite{pekar2026lsp}; ours has no
+post-processing to include.
 
 \begin{table}[t]
 \centering
@@ -589,9 +590,9 @@ deployment numbers are latency-only until the six runs are re-verified
 through the evaluation chain.
 
 \section{Conclusion}
-In the lightweight regime, nuclei segmentation has so far meant choosing
-between multi-stage pipelines and accuracy. RayCastED shows the choice is
-not forced: a one-to-one query head with an explicit empty column,
+In the lightweight regime, nuclei segmentation has so far forced a
+choice: accuracy through scale, or a small model whose instances are
+assembled after the network. RayCastED shows the choice is not forced: a one-to-one query head with an explicit empty column,
 margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
 6--10M parameters in a single forward pass, with measured edge latency and
 no post-processing anywhere. The margin pair --- the mechanism that keeps
