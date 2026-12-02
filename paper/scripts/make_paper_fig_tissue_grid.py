@@ -1,4 +1,4 @@
-"""Build the paper figure "Per-tissue GT vs. prediction" (181 x 93 mm).
+r"""Build the paper figure "Per-tissue GT vs. prediction" (181 x 93 mm).
 
 Selects, for every one of the 19 PanNuke tissues, a held-out tile that has many
 nuclei and high per-image bPQ, crops a 128 x 128 window from its 256 x 256 tile,
@@ -178,6 +178,7 @@ def select_images(cache, data_dir, parquet, min_gt=18, selection='best'):
 
 
 def main():
+    """Render the per-tissue GT-vs-prediction grid figure."""
     ap = argparse.ArgumentParser()
     ap.add_argument('--cache', type=Path, default=Path('output/evals/cv3fold/r1_t12.npz'))
     ap.add_argument('--data-dir', type=Path, default=Path('output/v2/transformed/test'))

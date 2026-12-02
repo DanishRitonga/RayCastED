@@ -1,0 +1,260 @@
+% RayCastED architecture diagram (F1).
+% U-Net grammar follows NuLite (CosmoIknosLab/NuLite docs/architecture.png):
+% horizontal stage column, upsample path with concat symbols, map panel
+% adjacent to its head. Query-decoder grammar follows LSP-DETR
+% (arXiv:2601.03163 Figs. 2-3): descriptor chips, SA/CA/FFN cells, per-layer
+% heads with auxiliary supervision, refinement. All routing is orthogonal.
+%
+% Compile: pdflatex architecture.tex  (standalone)
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit}
+\definecolor{c-neo}{HTML}{E6194B}
+\definecolor{c-inf}{HTML}{3CB44B}
+\definecolor{c-con}{HTML}{4363D8}
+\definecolor{c-epi}{HTML}{D238BE}
+\begin{document}
+\begin{tikzpicture}[
+  x=1cm, y=1cm,
+  >={Stealth[length=2.0mm]},
+  arr/.style={-{Stealth[length=2.0mm]}, semithick, black!55},
+  skiparr/.style={-{Stealth[length=2.0mm]}, semithick, black!55},
+  auxarr/.style={-{Stealth[length=1.6mm]}, thin, black!45, dashed},
+  stage/.style={rectangle, rounded corners=1.5pt, draw=black!55,
+                fill=yellow!14, minimum width=20mm, minimum height=8.6mm,
+                font=\footnotesize, align=center},
+  conv/.style={rectangle, rounded corners=1.2pt, draw=teal!70!black,
+                fill=teal!60, minimum width=2.6mm, minimum height=7.2mm},
+  deconv/.style={rectangle, rounded corners=1.2pt, draw=cyan!55!black,
+                fill=cyan!22, minimum width=2.6mm, minimum height=7.2mm},
+  conv1x1/.style={rectangle, rounded corners=1.2pt, draw=orange!60!black,
+                fill=orange!22, minimum width=2.6mm, minimum height=7.2mm},
+  adapter/.style={rectangle, rounded corners=1.5pt, draw=orange!70!black,
+                fill=orange!65, text=white, font=\scriptsize\bfseries,
+                minimum width=6.4mm, minimum height=4.6mm, align=center},
+  layerbox/.style={rectangle, rounded corners=1.2pt, draw=violet!75!black,
+                fill=violet!40, minimum width=11mm, minimum height=5.6mm,
+                inner sep=0pt},
+  lcell/.style={rectangle, draw=violet!75!black, fill=violet!62, text=white,
+                font=\scriptsize, minimum width=3.5mm, minimum height=4.4mm,
+                inner sep=0pt},
+  recast/.style={diamond, draw=violet!75!black, fill=violet!18,
+                font=\scriptsize\bfseries, inner sep=0.4pt, align=center},
+  auxhead/.style={rectangle, rounded corners=1pt, draw=black!50,
+                fill=red!10, font=\scriptsize, minimum width=10mm,
+                minimum height=3.8mm, align=center},
+  head/.style={rectangle, rounded corners=1.5pt, draw=red!55!black,
+                fill=red!18, font=\scriptsize\bfseries, align=center,
+                minimum height=6.4mm},
+  nphead/.style={rectangle, rounded corners=1.5pt, draw=teal!70!black,
+                fill=teal!30, font=\scriptsize\bfseries, minimum height=5.2mm},
+  group/.style={rectangle, rounded corners=4pt, draw=black!60,
+                fill=gray!2, line width=0.7pt},
+  cnode/.style={rectangle, draw=black!60, fill=white, minimum width=3.2mm,
+                minimum height=2.2mm, path picture={
+                  \draw[black!60] (path picture bounding box.north west)
+                    -- (path picture bounding box.north east);
+                  \draw[black!60] (path picture bounding box.south west)
+                    -- (path picture bounding box.south east);
+                }},
+  lab/.style={font=\scriptsize, text=black!65},
+  note/.style={font=\scriptsize\bfseries, align=left},
+  chip/.style={circle, draw=black!50, minimum size=1.6mm, inner sep=0pt},
+]
+
+% ============================================================ row 1: U-Net
+\node[inner sep=0pt] (input) at (1.0, 9.9)
+  {\includegraphics[width=17mm]{in.png}};
+\node[lab, anchor=west, text width=16mm, align=left] at (1.35, 8.5)
+  {H\&E tile $256{\times}256$};
+
+\node[stage] (s1) at (4.2, 10.2) {FastViT S1\\ \scriptsize st 4 · 64ch};
+\node[stage] (s2) at (4.2, 9.05) {FastViT S2\\ \scriptsize st 8 · 128ch};
+\node[stage] (s3) at (4.2, 7.9) {FastViT S3\\ \scriptsize st 16 · 256ch};
+\node[stage] (s4) at (4.2, 6.75) {FastViT S4\\ \scriptsize st 32 · 512ch};
+\draw[arr] (input.east) -- (2.9, 9.7) -- (2.9, 10.2) -- (s1.west);
+\draw[arr] (s1) -- (s2);
+\draw[arr] (s2) -- (s3);
+\draw[arr] (s3) -- (s4);
+\node[lab, below=2.6mm of s4, text width=18mm, align=center]
+  {ImageNet-\\pretrained};
+
+% oracle decoder, orthogonal upsample path (NuLite order: [z_enc, b_dec])
+\node[conv, minimum width=4.8mm, minimum height=6mm] (bneck) at (6.6, 6.75) {};
+\node[lab, below=0.3mm of bneck] {bottleneck};
+\draw[arr] (s4.east) -- (bneck.west);
+
+\node[conv] (d4a) at (7.5, 6.75) {};
+\node[deconv] (d4b) at (8.15, 6.75) {};
+\draw[arr] (bneck.east) -- (d4a.west);
+
+\node[cnode] (c3) at (9.3, 7.9) {};
+\draw[skiparr] (s3.east) -- (c3.west);
+\draw[arr] (d4b.north) -- (d4b.north |- c3.west) -- (c3.west);
+
+\node[conv] (d3a) at (9.9, 7.9) {};
+\node[deconv] (d3b) at (10.55, 7.9) {};
+\draw[arr] (c3.east) -- (d3a.west);
+
+\node[cnode] (c2) at (11.6, 9.05) {};
+\draw[skiparr] (s2.east) -- (c2.west);
+\draw[arr] (d3b.north) -- (d3b.north |- c2.west) -- (c2.west);
+
+\node[conv] (d2a) at (12.2, 9.05) {};
+\node[deconv] (d2b) at (12.85, 9.05) {};
+\draw[arr] (c2.east) -- (d2a.west);
+
+\node[cnode] (c1) at (13.9, 10.2) {};
+\draw[skiparr] (s1.east) -- (c1.west);
+\draw[arr] (d2b.north) -- (d2b.north |- c1.west) -- (c1.west);
+
+\node[conv] (d1a) at (14.5, 10.2) {};
+\node[deconv] (d1b) at (15.15, 10.2) {};
+\draw[arr] (c1.east) -- (d1a.west);
+\node[conv, minimum width=3.8mm] (b1) at (15.95, 10.2) {};
+\node[lab, below=0.3mm of b1] {$b_1$};
+\draw[arr] (d1b.east) -- (b1.west);
+
+% decoder0 + foreground map (adjacent to its head, NuLite-style)
+\node[conv, minimum width=3.8mm] (dec0) at (1.0, 6.05) {};
+\node[lab, below=0.3mm of dec0] {decoder0};
+\draw[arr] (input.south) -- (1.0, 8.85) -- (1.0, 6.4);
+\draw[skiparr] (dec0.east) -- (2.35, 6.05) -- (2.35, 10.9) -- (16.7, 10.9)
+  -- (16.7, 9.95);
+\node[cnode] (cmap) at (16.7, 9.75) {};
+\draw[skiparr] (b1.north) -- (15.95, 10.55) -- (16.55, 10.55) -- (cmap.west);
+\node[nphead, minimum width=7mm] (nph) at (17.7, 9.75) {NP};
+\node[conv1x1] (nphb) at (18.2, 9.75) {};
+\draw[arr] (cmap.east) -- (nph.west);
+\node[inner sep=0pt] (fgmap) at (19.5, 9.75)
+  {\includegraphics[width=11mm]{fgmap.png}};
+\draw[arr] (nphb.east) -- (fgmap.west);
+\node[lab, anchor=west, text width=16mm, align=left] at (20.15, 9.75)
+  {FG map\\ \tiny(frozen NP)};
+
+% ------------------------------------------------------------- adapters ---
+\node[adapter] (a5) at (8.1, 6.0) {A5};
+\node[adapter] (a3) at (9.7, 6.0) {A3};
+\node[adapter] (a4) at (11.3, 6.0) {A4};
+\draw[arr] (bneck.south) -- (6.6, 6.35) -- (8.1, 6.35) -- (a5.north);
+\draw[arr] (c3.south) -- (9.3, 6.35) -- (9.7, 6.35) -- (a3.north);
+\draw[arr] (c2.south) -- (11.6, 6.35) -- (11.3, 6.35) -- (a4.north);
+\node[lab] at (7.45, 6.0) {$b_5$};
+\node[lab] at (8.9, 6.0) {$b_3$};
+\node[lab] at (10.5, 6.0) {$b_4$};
+
+% ====================================================== row 2: query decoder
+\node[group, minimum width=136mm, minimum height=43mm] (qd) at (14.55, 3.25) {};
+\node[note, anchor=south west, font=\scriptsize\bfseries] at (7.95, 1.25)
+  {RayCastED query decoder};
+\node[lab, anchor=north west, text width=46mm, align=left] at (7.95, 1.02)
+  {frozen $\to$ thawed from epoch 50; NP head stays frozen};
+
+% adapter + map drops onto the feature bus
+\draw[arr] (a5.south) -- (8.1, 5.40);
+\draw[arr] (a3.south) -- (9.7, 5.40);
+\draw[arr] (a4.south) -- (11.3, 5.40);
+\draw[arr] (fgmap.south) -- (19.5, 5.40);
+\node[lab, anchor=west] at (19.65, 5.72) {+ map};
+\draw[black!55, semithick] (8.1, 5.05) -- (19.5, 5.05);
+\draw[arr] (8.1, 5.40) -- (8.1, 5.05);
+\draw[arr] (9.7, 5.40) -- (9.7, 5.05);
+\draw[arr] (11.3, 5.40) -- (11.3, 5.05);
+\draw[arr] (19.5, 5.40) -- (19.5, 5.05);
+\node[lab, anchor=east] at (15.9, 5.18) {features $b_3,b_4,b_5$ + map};
+
+% init: grid of circular shape descriptors (LSP-DETR Fig. 2 style)
+\begin{scope}[shift={(8.85,4.02)}]
+\foreach \cx in {0,0.26,0.52}
+  \foreach \cy in {0,0.26,0.52}
+    \node[chip, fill=blue!14] at (\cx,\cy) {};
+\end{scope}
+\node[lab, anchor=north, text width=20mm, align=center] at (9.25, 3.72)
+  {400 grid queries\\ $p^0,r^0,e^0$};
+
+\node[stage, minimum width=12mm, minimum height=6.2mm, fill=cyan!18,
+      draw=cyan!50!black] (init) at (10.75, 4.3) {Init};
+\draw[arr] (9.65, 4.3) -- (init.west);
+
+\node[stage, minimum width=22mm, minimum height=6.2mm, fill=green!12,
+      draw=green!45!black] (l1) at (12.55, 4.3) {Layer 1};
+\node[stage, minimum width=22mm, minimum height=6.2mm, fill=green!12,
+      draw=green!45!black] (ll) at (15.65, 4.3) {Layer $L$};
+\draw[arr] (init.east) -- (l1.west);
+\node[font=\scriptsize, text=black!60] at (14.1, 4.3) {$\cdots$};
+\draw[arr] (l1.east) -- (13.9, 4.3);
+\draw[arr] (14.3, 4.3) -- (ll.west);
+
+% features enter each block
+\draw[arr] (10.75, 5.05) -- (10.75, 4.63);
+\draw[arr] (12.55, 5.05) -- (12.55, 4.63);
+\draw[arr] (15.65, 5.05) -- (15.65, 4.63);
+
+% descriptor progress panels
+\begin{scope}[shift={(12.3,3.18)}]
+\node[chip, fill=blue!32] at (0,0) {};
+\node[chip, fill=blue!32] at (0.26,0) {};
+\node[chip, fill=blue!32] at (0.52,0) {};
+\end{scope}
+\draw[auxarr] (l1.south) -- (12.55, 3.34);
+\node[lab, anchor=north] at (12.55, 2.98) {refined};
+\begin{scope}[shift={(15.4,3.18)}]
+\node[chip, fill=c-neo] at (0,0) {};
+\node[chip, fill=c-inf] at (0.26,0) {};
+\node[chip, fill=c-con] at (0.52,0) {};
+\end{scope}
+\draw[auxarr] (ll.south) -- (15.65, 3.34);
+\node[lab, anchor=north] at (15.65, 2.98) {final};
+
+% per-layer heads (detailed in the layer figure)
+\node[lab, anchor=north, text width=58mm, align=center] at (13.3, 2.5)
+  {per-layer heads (aux): $c_\ell, p_\ell, r_\ell$ \quad (layer internal structure drawn separately)};
+
+% final heads + outputs
+\node[head, minimum width=17mm] (poly) at (18.0, 4.55)
+  {polygon\\ \scriptsize $cx,cy,d_{0..63}$};
+\node[head, minimum width=17mm, draw=blue!55!black, fill=blue!12] (cls)
+  at (18.0, 3.55) {class\\ \scriptsize 5 + $\varnothing$};
+\draw[arr] (ll.east) -- (17.05, 4.3);
+\draw[arr] (17.05, 4.3) -- (17.05, 4.55) -- (poly.west);
+\draw[arr] (17.05, 4.3) -- (17.05, 3.55) -- (cls.west);
+\node[cnode] (o1) at (19.3, 4.05) {};
+\draw[arr] (poly.east) -- (19.05, 4.55) -- (19.05, 4.05) -- (o1.west);
+\draw[arr] (cls.east) -- (19.05, 3.55) -- (19.05, 4.05) -- (o1.west);
+\node[inner sep=0pt] (pred) at (20.55, 4.05)
+  {\includegraphics[width=10mm]{pred.png}};
+\draw[arr] (o1.east) -- (pred.west);
+\node[lab, anchor=north, text width=11mm, align=center] at (20.5, 3.42)
+  {prediction\\ \tiny(raw argmax)};
+
+\node[note, anchor=north west, text width=36mm, align=left] at (17.5, 2.72)
+  {\scriptsize keep iff $\arg\max \neq \varnothing$;\\
+   no threshold, NMS,\\ clustering or dedup};
+
+% ---------------------------------------------------------------- legend --
+\node[group, minimum width=72mm, minimum height=30mm, anchor=north west]
+  (leg) at (0.25, 2.95) {};
+\node[note, font=\scriptsize\bfseries, anchor=north west]
+  at ($(leg.north west)+(0.8mm,-0.6mm)$) {Legend};
+\begin{scope}[shift={(0.55,2.15)}]
+\node[conv, minimum height=4.2mm] at (0,0) {};
+\node[lab, anchor=west, text=black!75] at (0.28,0) {Conv $3{\times}3$--BN--ReLU};
+\node[deconv, minimum height=4.2mm] at (0,-0.55) {};
+\node[lab, anchor=west, text=black!75] at (0.28,-0.55) {DeConv $2{\times}2$};
+\node[conv1x1, minimum height=4.2mm] at (0,-1.1) {};
+\node[lab, anchor=west, text=black!75] at (0.28,-1.1) {Conv $1{\times}1$};
+\node[adapter, minimum width=3.2mm, minimum height=3.4mm] at (0,-1.65) {};
+\node[lab, anchor=west, text=black!75] at (0.28,-1.65) {DW-PW adapter};
+\node[layerbox, minimum width=3.2mm, minimum height=3.4mm] at (3.7,0) {};
+\node[lab, anchor=west, text=black!75] at (3.98,0) {layer (SA$\cdot$CA$\cdot$FFN)};
+\node[head, minimum width=3.2mm, minimum height=3.4mm] at (3.7,-0.55) {};
+\node[lab, anchor=west, text=black!75] at (3.98,-0.55) {prediction head};
+\node[chip, fill=blue!14] at (3.7,-1.1) {};
+\node[lab, anchor=west, text=black!75] at (3.98,-1.1) {background query};
+\node[cnode] at (3.7,-1.65) {};
+\node[lab, anchor=west, text=black!75] at (3.98,-1.65) {concatenation};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}
