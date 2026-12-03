@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 MM = 1 / 25.4
-FIG_W_MM, FIG_H_MM = 88.0, 64.0
+FIG_W_MM, FIG_H_MM = 88.0, 74.0
 
 C_BPQ = '#4C72B0'
 C_MPQ = '#DD8452'
@@ -41,7 +41,7 @@ ARMS = [
 def main():
     """Render F4, the paired mechanism-ablation comparison."""
     fig, ax = plt.subplots(figsize=(FIG_W_MM * MM, FIG_H_MM * MM))
-    fig.subplots_adjust(left=0.33, right=0.93, bottom=0.26, top=0.93)
+    fig.subplots_adjust(left=0.33, right=0.975, bottom=0.24, top=0.95)
 
     ys = np.arange(len(ARMS))[::-1] * 1.0
     h = 0.30
@@ -86,11 +86,12 @@ def main():
     ax.set_yticks(ys)
     ax.set_yticklabels([a[0] for a in ARMS], fontsize=7.5)
     ax.set_xlabel('mean Δ vs. rotation-matched control', fontsize=9)
-    ax.set_xlim(-0.0140, 0.0092)
+    ax.set_xlim(-0.0140, 0.0120)
     ax.set_ylim(-0.6, len(ARMS) - 0.15)
     ax.set_xticks([-0.010, -0.005, 0.0, 0.005])
     ax.set_xticklabels(['−0.010', '−0.005', '0', '+0.005'])
     ax.tick_params(axis='x', labelsize=8)
+    ax.tick_params(axis='y', length=0)
     for spine in ('top', 'right', 'left'):
         ax.spines[spine].set_visible(False)
 
