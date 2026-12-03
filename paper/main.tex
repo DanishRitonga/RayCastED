@@ -266,24 +266,63 @@ decoder layer through per-layer auxiliary heads (class head $W_c$, position
 and radius MLPs), so each layer is supervised.
 
 \subsection{Loss Function}
+\label{sec:loss}
 
-The regression and classification losses follow the RayCast representation.
-The loss combines focal over the $nc{+}1$ logits ($nc{=}5$ real classes
-plus $\varnothing$) with empty weight 2.0 \cite{lin2017focal}, Huber
-centroid ($\delta{=}0.05$, weight 500), log-space ray $L_1$ against
-analytical rays recomputed from the detached predicted centroid (weight
-14), and the polar IoU between predicted and ground-truth rays ($-\log$
-pIoU, weight 3.0) \cite{xie2020polarmask}.
+Let $\mathcal{M}$ be the final-layer one-to-one assignment, $c_q, c_g$ the
+predicted and ground-truth centroids, $\hat r_k, r_k$ the predicted and
+ground-truth radial distances, and $n_q$ the number of queries. The total
+loss sums five terms, with identical auxiliary terms at every earlier
+decoder layer.
 
-The \emph{ownership margin mechanism} makes the empty column a learned
-decision rather than a threshold. Two margin terms (both weight 0.5, final
-layer) penalise a matched query for keeping a higher empty logit than its
-true class: the margin between the maximum real-class logit and the
-empty-column logit (the \emph{fg$-\varnothing$} margin). The first term is
-gated on local foreground evidence from the prior's map at the predicted
-centroid; the second on matched queries whose detached polygon IoU is
-$\geq 0.5$. Without them, already-well-formed polygons die in the empty
-column (Sec.~\ref{sec:failure}).
+\emph{Classification} is a sigmoid focal loss over the $nc{+}1$ columns
+\cite{lin2017focal}:
+\begin{equation}
+L_{\text{cls}} = \frac{n_q}{|\mathcal{M}|}\sum_{(q,g)\in\mathcal{M}}\;
+\frac{1}{nc{+}1}\sum_{c}
+\alpha_{t}\,\big(1-p_{t,c}\big)^{\gamma}\,
+\ell_{\text{BCE}}\big(p_{c}, y_{c}\big),
+\end{equation}
+with one-hot targets $y$, $p_{t,c} = p_c$ if $y_c=1$ and $1-p_c$
+otherwise ($\alpha_t$ defined analogously; $\alpha{=}0.25$,
+$\gamma{=}2$), and the $\varnothing$ column targeted at the no-object
+class.
+
+\emph{Centroid, rays, and polar IoU} act on the matched polygon pairs:
+\begin{equation}
+\begin{aligned}
+L_{\text{xy}} &= \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
+\mathrm{Huber}_{\delta}\big(c_q, c_g\big), & \delta &= 0.05,\\
+L_{\text{ray}} &= \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
+\overline{\big|\log \hat r_k - \log r^{\text{ana}}_k\big|},\\
+L_{\text{pIoU}} &= \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
+-\log \mathrm{pIoU}\big(\hat r, r^{\mathrm{GT}}\big),
+\end{aligned}
+\end{equation}
+where $r^{\text{ana}}_k$ is the ground-truth ray distance measured from the
+(detached) predicted centroid along direction $k$, and
+$\mathrm{pIoU}(\hat r, r^{\mathrm{GT}})$ is the polar IoU against the
+static ground-truth rays.
+
+\emph{Ownership margins.} For a matched query $q$ of class $c^{\ast}$, let
+$z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class logits
+and $\Delta$ a margin constant. The segmentation-guided margin weighs the
+hinge by the foreground evidence $e_q$, the mean of the prior map's
+sigmoid sampled in a $3{\times}3$ stencil of $\pm 4$ px around the
+predicted centroid,
+\begin{equation}
+L_{\text{m1}} = \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
+e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+},
+\end{equation}
+and the viable-owner margin applies a softplus hinge to the matched
+queries whose detached polygon IoU (sampled between prediction and ground
+truth) is at least $0.5$,
+\begin{equation}
+L_{\text{m2}} = \tfrac{1}{|\mathcal{V}|}\sum_{q\in\mathcal{V}}
+\mathrm{softplus}\big(\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big),
+\end{equation}
+with $\mathcal{V}$ the viable matched queries. Without these terms,
+already-well-formed polygons die in the empty column
+(Sec.~\ref{sec:failure}).
 
 \section{Experimental Results}
 
