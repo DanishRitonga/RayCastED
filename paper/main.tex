@@ -482,30 +482,27 @@ Table~\ref{tab:perclass}).
 \centering
 \caption{Compute cost. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); GFLOPs include the frozen oracle forward for
-our variants (7.68--14.99 GFLOPs). Latency: network-only, TensorRT FP16,
-batch 8, Jetson Orin Nano 8GB, mean over the three rotations; -- = not
-measured (our s12/sa12 are not deployed) or not comparable (comparators
-report whole-slide s/mm$^2$ on an H100; Sec.~\ref{sec:deploy}).}
+polygons or contour samples); GFLOPs include the frozen oracle forward
+for our variants (7.68--14.99 GFLOPs).}
 \label{tab:compute}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrlr}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrl}
 \toprule
-Method & Params & GFLOPs & Complexity & Latency \\
+Method & Params & GFLOPs & Complexity \\
 \midrule
-LKCell \cite{cui2024lkcell}         & 163.8M & 48    & $O(n\log n + kn)$ & -- \\
-CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214   & $O(n^2)$ & -- \\
-CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30    & $O(n + k^2)$ & -- \\
-StarDist \cite{schmidt2018stardist} & 32.3M  & 35    & $O(n + k^2)$ & -- \\
-HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$ & -- \\
-LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ & -- \\
-NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ & -- \\
+LKCell \cite{cui2024lkcell}         & 163.8M & 48    & $O(n\log n + kn)$ \\
+CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214   & $O(n^2)$ \\
+CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30    & $O(n + k^2)$ \\
+StarDist \cite{schmidt2018stardist} & 32.3M  & 35    & $O(n + k^2)$ \\
+HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$ \\
+LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ \\
+NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ \\
 \midrule
-\textbf{RayCastED t8}  & \textbf{6.20M}  & \textbf{16.69} & $O(n)$ & \textbf{22.0} \\
-\textbf{RayCastED t12} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ & \textbf{24.5} \\
-\textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & $O(n)$ & -- \\
-\textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & $O(n)$ & -- \\
+\textbf{RayCastED t8}  & \textbf{6.20M}  & \textbf{16.69} & $O(n)$ \\
+\textbf{RayCastED t12} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ \\
+\textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & $O(n)$ \\
+\textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & $O(n)$ \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -514,12 +511,9 @@ Table~\ref{tab:compute} separates the two cost axes: the network
 (parameters, FLOPs) and the assembly stage (post-processing, folded into
 the complexity classes). Every comparator requires post-hoc instance
 assembly, and its complexity class includes the assembly stage, while
-RayCastED is $O(n)$ with no assembly stage and the smallest footprint on
-the frontier. The latency column adds the deployment dimension: our t8 and
-t12 run at 22.0 and 24.5 ms per image, network-only, on a Jetson Orin Nano
-8GB (mean over the three rotations; Sec.~\ref{sec:deploy}); s12 and sa12
-are not deployed, and the comparators' published latencies are whole-slide
-s/mm$^2$ on an H100 \cite{pekar2026lsp}, not directly comparable.
+RayCastED is $O(n)$ with no assembly stage and the smallest footprint
+on the frontier. Edge latency is measured separately in
+Sec.~\ref{sec:deploy}.
 
 \subsection{Ablation Study}
 
@@ -640,7 +634,7 @@ decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap
 resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), the t8 and
 t12 variants run at 21.8--24.7 ms/image network-only across the three
-rotations (Table~\ref{tab:compute}). For scale: the comparators' published
+rotations. For scale: the comparators' published
 whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 21.2 s/mm$^2$ (CPP-Net), with post-processing included where reported
 \cite{pekar2026lsp}; ours has no post-processing to include.
