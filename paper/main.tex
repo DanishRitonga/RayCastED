@@ -602,9 +602,16 @@ insensitivity, which licenses running all mechanism arms at t12 only.
 \caption{Paired mechanism deltas against the rotation-matched t12 control
 (baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both
 per-tissue macro, $\pm$ paired sd), in units of $10^{-3}$; the
-per-image-mean bPQ deltas are quoted in the text. Only the ownership margin
-pair is both large and consistent; the score-head arm is a null whose sign
-flips across folds.}
+per-image-mean bPQ deltas are quoted in the text. Arms, top to bottom:
+(i) ownership margins off, i.e.\ both margin terms of
+Sec.~\ref{sec:loss} removed; (ii) map off the cross-attention levels, i.e.\
+the foreground map no longer serves as the fourth deformable
+cross-attention level; (iii) map supervision on, i.e.\ direct EDT $L_1$
+supervision of the foreground map added; (iv) map off the score head,
+i.e.\ the foreground-map scalar removed from the classification head. Each
+arm changes exactly one mechanism; the backbone and all other settings are
+unchanged. Only the ownership margin pair is both large and consistent;
+the score-head arm is a null whose sign flips across folds.}
 \label{fig:deltas}
 \end{figure}
 
