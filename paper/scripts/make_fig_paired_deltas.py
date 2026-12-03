@@ -41,7 +41,7 @@ def main():
     fig, ax = plt.subplots(figsize=(FIG_W_MM * MM, FIG_H_MM * MM))
     fig.subplots_adjust(left=0.30, right=0.985, bottom=0.20, top=0.82)
 
-    ys = np.arange(len(ARMS))[::-1] * 1.0
+    ys = np.arange(len(ARMS))[::-1] * 1.0 + 0.5
     for y, (label, dbpq, dmpq) in zip(ys, ARMS):
         dbpq = np.asarray(dbpq)
         dmpq = np.asarray(dmpq)
@@ -80,14 +80,14 @@ def main():
                         va='center', ha='left', color=C_MPQ, zorder=5)
 
     ax.axvline(0.0, color='#555555', linewidth=1.0, linestyle='--', zorder=2)
-    ax.annotate('baseline', (0.4, len(ARMS) - 0.42), ha='left', va='top',
+    ax.annotate('baseline', (0.4, len(ARMS) + 0.08), ha='left', va='top',
                 fontsize=6.5, color='#555555')
     ax.set_yticks(ys)
     ax.set_yticklabels([a[0] for a in ARMS], fontsize=7.5)
     ax.set_xlabel('mean $\\Delta$ vs. rotation-matched control '
                   '($\\times 10^{-3}$)', fontsize=8)
     ax.set_xlim(-12.5, 7.0)
-    ax.set_ylim(-0.15, len(ARMS) - 0.05)
+    ax.set_ylim(0.0, len(ARMS) + 0.35)
     ax.set_xticks([-10, -5, 0, 5])
     ax.tick_params(axis='x', labelsize=7.5)
     ax.tick_params(axis='y', length=0)
