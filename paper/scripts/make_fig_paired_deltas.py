@@ -96,8 +96,8 @@ def main():
         ax.spines[spine].set_visible(False)
 
     handles = [
-        plt.Rectangle((0, 0), 1, 1, facecolor=C_BPQ, label='ΔbPQ (± paired sd)'),
-        plt.Rectangle((0, 0), 1, 1, facecolor=C_MPQ, label='Δmacro mPQ (± paired sd)'),
+        plt.Rectangle((0, 0), 1, 1, facecolor=C_BPQ, label='ΔbPQ (per-image mean)'),
+        plt.Rectangle((0, 0), 1, 1, facecolor=C_MPQ, label='Δmacro mPQ (per-tissue macro)'),
     ]
     fig.legend(
         handles=handles, loc='lower left', bbox_to_anchor=(0.02, 0.01),
