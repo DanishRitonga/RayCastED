@@ -521,6 +521,15 @@ Table~\ref{tab:perclass}).
 
 \subsection{Compute Cost}
 
+
+Table~\ref{tab:compute} separates the two cost axes: the network
+(parameters, FLOPs) and the assembly stage (post-processing, folded into
+the complexity classes). Every comparator requires post-hoc instance
+assembly, and its complexity class includes the assembly stage, while
+RayCastED is $O(n)$ with no assembly stage and the smallest footprint
+on the frontier. Edge latency is measured separately in
+Sec.~\ref{sec:deploy}.
+
 \begin{table}[t]
 \centering
 \caption{Compute cost. Complexity classes as classified in
@@ -549,14 +558,6 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 \bottomrule
 \end{tabular*}
 \end{table}
-
-Table~\ref{tab:compute} separates the two cost axes: the network
-(parameters, FLOPs) and the assembly stage (post-processing, folded into
-the complexity classes). Every comparator requires post-hoc instance
-assembly, and its complexity class includes the assembly stage, while
-RayCastED is $O(n)$ with no assembly stage and the smallest footprint
-on the frontier. Edge latency is measured separately in
-Sec.~\ref{sec:deploy}.
 
 \subsection{Ablation Study}
 
