@@ -469,10 +469,10 @@ LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \
 
 \begin{table}[t]
 \centering
-\caption{Per-category PQ (top) and centroid-detection F1 (bottom), 3-fold
-PanNuke, in percent ($\times100$ of the fractions used elsewhere).
-Comparator columns from \cite{pekar2026lsp}; ours: mean $\pm$ sd over
-rotations.}
+\caption{Per-category PQ, 3-fold PanNuke, in percent ($\times100$ of the
+fractions used elsewhere). Comparator columns from \cite{pekar2026lsp};
+ours: mean $\pm$ sd over rotations. Centroid F1 appears per category in
+Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -486,13 +486,6 @@ CellViT    & 58.1 & 41.7 & 42.3 & 14.9 & 58.3 \\
 LKCell     & 58.4 & 43.7 & 42.5 & 15.5 & 58.5 \\
 LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
 \textbf{RayCastED} & \textbf{53.3}$_{\pm0.9}$ & \textbf{40.0}$_{\pm1.1}$ & \textbf{38.8}$_{\pm0.2}$ & \textbf{12.8}$_{\pm5.0}$ & \textbf{52.1}$_{\pm1.2}$ \\
-\midrule
-\multicolumn{6}{c}{\emph{Detection F1}}\\
-HoVer-NeXt & 72.0 & 68.1 & 64.6 & 49.2 & 72.8 \\
-CellViT    & 70.5 & 58.3 & 53.5 & 36.3 & 72.8 \\
-LKCell     & 71.0 & 59.0 & 53.5 & 39.1 & 74.7 \\
-LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
-\textbf{RayCastED} & \textbf{72.2}$_{\pm0.4}$ & \textbf{68.3}$_{\pm0.7}$ & \textbf{60.2}$_{\pm0.6}$ & \textbf{49.2}$_{\pm6.5}$ & \textbf{73.6}$_{\pm0.4}$ \\
 \bottomrule
 \end{tabular*}
 \end{table}
