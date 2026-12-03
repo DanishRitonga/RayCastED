@@ -394,18 +394,19 @@ insensitivity, which licenses running all mechanism arms at t12 only.
 \centering
 \includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
 \caption{Paired mechanism deltas against the rotation-matched t12 control
-(baseline = 0). Markers: $\Delta$bPQ (per-image mean, $\pm$ paired sd) and
-$\Delta$macro mPQ (per-tissue macro, $\pm$ paired sd, derived), the two
-headline metrics at their respective aggregation levels, in units of
-$10^{-3}$. Only the ownership margin pair is both large and consistent; the
-score-head arm is a null whose sign flips across folds.}
+(baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both
+per-tissue macro, $\pm$ paired sd), in units of $10^{-3}$; the
+per-image-mean bPQ deltas are quoted in the text. Only the ownership margin
+pair is both large and consistent; the score-head arm is a null whose sign
+flips across folds.}
 \label{fig:deltas}
 \end{figure}
 
 The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one
 mechanism per arm, each against its
 rotation-matched control. Removing the ownership margins costs
-$-0.0085 \pm 0.0006$ bPQ, negative in all three rotations (spread 0.0011);
+$-0.0085 \pm 0.0006$ bPQ ($-0.0060 \pm 0.0004$ at the per-tissue macro
+level), negative in all three rotations (spread 0.0011);
 the effect is about $14\times$ the paired sd. Shapes improve without it
 (bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R $-0.046$, P
 $+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed,
@@ -419,12 +420,15 @@ on a single-fold split (each inside $\pm0.002$) but jointly
 super-additive: one requirement, implemented twice.
 
 Removing the foreground map from the cross-attention levels costs
-$-0.0038 \pm 0.0006$, with the matched count nearly unchanged ($-30$) and
+$-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
+nearly unchanged ($-30$) and
 the polygon metrics dropping (bSQ $-0.0034$): the frozen map buys geometry,
 not the decision. Directly supervising the map with an EDT loss is a clean
-negative ($-0.0030 \pm 0.0003$): recall for precision with no shape gain.
+negative ($-0.0030 \pm 0.0003$; $-0.0022 \pm 0.0014$ macro): recall for
+precision with no shape gain.
 Removing the map from the classification head's scalar input is a null
-($+0.0009 \pm 0.0020$) whose sign flips across folds; together, these
+($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro) whose sign flips across
+folds; together, these
 localize the prior's action to the attention path. A consistent arm's
 paired-delta sd is 0.0003--0.0006, $7$--$14\times$ below the cross-run sd;
 effects of about 0.003 are resolvable only because every arm is evaluated

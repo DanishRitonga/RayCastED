@@ -28,11 +28,14 @@ C_MPQ = '#DD8452'
 
 # Per-rotation (dbPQ, dmacro-mPQ) vs each rotation's own t12 control (r1, r2, r3),
 # from the CV record's per-rotation tables.
+# Per-rotation deltas of the PER-TISSUE MACRO metrics (macro bPQ, macro mPQ)
+# against each rotation's own t12 control (r1, r2, r3), from the CV record's
+# per-rotation tables.
 ARMS = [
-    ('margins off', [-0.0083, -0.0091, -0.0080], [-0.0042, -0.0066, -0.0026]),
-    ('map off attn levels', [-0.0040, -0.0042, -0.0031], [-0.0080, -0.0059, -0.0031]),
-    ('map supervision on', [-0.0029, -0.0034, -0.0028], [-0.0049, -0.0056, 0.0001]),
-    ('score head (null)', [-0.0007, 0.0002, 0.0031], [-0.0041, -0.0029, 0.0027]),
+    ('margins off', [-0.0059, -0.0064, -0.0057], [-0.0042, -0.0066, -0.0026]),
+    ('map off attn levels', [-0.0043, -0.0058, -0.0037], [-0.0080, -0.0059, -0.0031]),
+    ('map supervision on', [-0.0008, -0.0022, -0.0036], [-0.0049, -0.0056, 0.0001]),
+    ('score head (null)', [0.0002, -0.0005, 0.0014], [-0.0041, -0.0029, 0.0027]),
 ]
 
 
@@ -86,9 +89,9 @@ def main():
     ax.set_yticklabels([a[0] for a in ARMS], fontsize=7.5)
     ax.set_xlabel('mean $\\Delta$ vs. rotation-matched control '
                   '($\\times 10^{-3}$)', fontsize=8)
-    ax.set_xlim(-12.5, 7.0)
+    ax.set_xlim(-9.6, 5.6)
     ax.set_ylim(0.0, len(ARMS) + 0.35)
-    ax.set_xticks([-10, -5, 0, 5])
+    ax.set_xticks([-5, 0, 5])
     ax.tick_params(axis='x', labelsize=7.5)
     ax.tick_params(axis='y', length=0)
     for spine in ('top', 'right', 'left'):
@@ -97,7 +100,7 @@ def main():
     handles = [
         plt.Line2D([], [], linestyle='none', marker='o', markersize=4.5,
                    markerfacecolor=C_BPQ, markeredgecolor=C_BPQ,
-                   label='$\\Delta$bPQ (per-image mean)'),
+                   label='$\\Delta$macro bPQ (per-tissue macro)'),
         plt.Line2D([], [], linestyle='none', marker='o', markersize=4.5,
                    markerfacecolor=C_MPQ, markeredgecolor=C_MPQ,
                    label='$\\Delta$macro mPQ (per-tissue macro)'),
