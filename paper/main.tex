@@ -96,8 +96,8 @@ and where most clinical installations will have to operate.
 
 How do existing lightweight models resolve individual nuclei, then? The
 answer is: not in the network. The network itself sets the primary compute
-bill (parameters and FLOPs, which is what Table~\ref{tab:comparison}'s
-efficiency columns measure), but the lightweight models add a
+bill (parameters and FLOPs, which is what Table~\ref{tab:compute}'s
+columns measure), but the lightweight models add a
 \emph{second}, qualitatively different cost on top of it. Two patterns
 dominate. \emph{Multi-stage pipelines} split the task: a segmentation
 network produces a probability or distance field, and a second, hand-built
@@ -303,208 +303,19 @@ radius, computed globally over all tiles.
 
 \subsection{Comparison with the State of the Art}
 
-\begin{table*}[t]
-\centering
-\caption{Anchor comparison and compute cost (3-fold PanNuke). Comparator
-numbers from LSP-DETR's tables \cite{pekar2026lsp}; LKCell metrics were
-recomputed there from official logs. Complexity classes as classified in
-\cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); $\dagger$: reported runtime excludes
-post-processing; $\ddagger$: not stated by NuLite, classified with the
-watershed family it uses; $\ast$: NuLite reports the average of three
-training sessions, not a held-out 3-fold CV, and its released checkpoints
-are trained on the full dataset, quoted for context only. Our GFLOPs
-include the frozen oracle forward (7.68--14.99 GFLOPs depending on
-variant).}
-\label{tab:comparison}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrll}
-\toprule
-Method & Params & GFLOPs & bPQ & mPQ & Complexity & Post-processing \\
-\midrule
-LKCell \cite{cui2024lkcell}         & 163.8M & 48   & 0.684 & 0.503 & $O(n\log n + kn)$ & watershed \\
-CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214  & 0.679 & 0.498 & $O(n^2)$ & watershed \\
-CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30   & 0.680 & 0.485 & $O(n + k^2)$ & contour assembly \\
-StarDist \cite{schmidt2018stardist} & 32.3M  & 35   & 0.669 & 0.474 & $O(n + k^2)$ & NMS + watershed \\
-HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24 & 0.656 & 0.477 & $O(n\log n + kn)^\dagger$ & watershed \\
-LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26   & 0.675 & 0.482 & $O(n)$ & none \\
-\midrule
-NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & 0.670 & 0.490 & $O(n\log n + kn)^\ddagger$ & threshold + watershed + morphology \\
-\midrule
-\textbf{RayCastED t8}  & \textbf{6.20M}  & \textbf{16.69} & \textbf{0.6340 $\pm$ 0.0036} & \textbf{0.4564 $\pm$ 0.0050} & $O(n)$ & none \\
-\textbf{RayCastED t12} & \textbf{10.03M} & \textbf{24.97} & \textbf{0.6362 $\pm$ 0.0047} & \textbf{0.4590 $\pm$ 0.0077} & $O(n)$ & none \\
-\textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & \textbf{0.6371 $\pm$ 0.0054} & \textbf{0.4575 $\pm$ 0.0057} & $O(n)$ & none \\
-\textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & \textbf{0.6373 $\pm$ 0.0028} & \textbf{0.4591 $\pm$ 0.0054} & $O(n)$ & none \\
-\bottomrule
-\end{tabular*}
-\end{table*}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
-\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
-$\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
-circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
-non-held-out protocol). The four RayCastED variants span 0.0033 bPQ while
-a single fold moves a fixed backbone by up to 0.010.}
-\label{fig:frontier}
-\end{figure}
-
-Table~\ref{tab:comparison} and Fig.~\ref{fig:frontier} place the model on
-the efficiency frontier. Our t12 (FastViT-T12 backbone) sits 0.039 bPQ below
-LSP-DETR at 22\% of its parameters; the closest post-processing-dependent
-model (HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
-parameters; NuLite-T, at near-equal
-parameters (12.05M vs.\ 10.03M, same FastViT encoder family), reaches 0.670
-\emph{with} watershed; under the protocol caveat, that is
-the concrete price of deleting the post-processing stage. The network column
-of the table separates the size axis, the post-processing column the
-assembly axis; RayCastED is the only method that is minimal on both.
-
-\subsection{Ablation Study}
-
-\begin{table}[t]
-\centering
-\caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
-variance). GFLOPs include the oracle forward. No ranking is claimed.}
-\label{tab:backbone}
-\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrcc}
-\toprule
-Backbone & Params & GFLOPs & bPQ & mPQ \\
-\midrule
-\texttt{fastvit\_t8}   & 6.20M  & 16.69 & \makecell{0.6340\\$\pm$0.0036} & \makecell{0.4564\\$\pm$0.0050} \\
-\texttt{fastvit\_t12}  & 10.03M & 24.97 & \makecell{0.6362\\$\pm$0.0047} & \makecell{0.4590\\$\pm$0.0077} \\
-\texttt{fastvit\_s12}  & 11.95M & 26.58 & \makecell{0.6371\\$\pm$0.0054} & \makecell{0.4575\\$\pm$0.0057} \\
-\texttt{fastvit\_sa12} & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
-\bottomrule
-\end{tabular*}
-\end{table}
-
-The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
-variants span 0.0033 bPQ while one fold moves a fixed backbone by 0.010;
-rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
-fold 2 is hardest. No backbone ranking is claimed; the finding is
-insensitivity, which licenses running all mechanism arms at t12 only.
-
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
-\caption{Paired mechanism deltas against the rotation-matched t12 control
-(baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both
-per-tissue macro, $\pm$ paired sd), in units of $10^{-3}$; the
-per-image-mean bPQ deltas are quoted in the text. Only the ownership margin
-pair is both large and consistent; the score-head arm is a null whose sign
-flips across folds.}
-\label{fig:deltas}
-\end{figure}
-
-The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one
-mechanism per arm, each against its
-rotation-matched control. Removing the ownership margins costs
-$-0.0085 \pm 0.0006$ bPQ ($-0.0060 \pm 0.0004$ at the per-tissue macro
-level), negative in all three rotations (spread 0.0011);
-the effect is about $14\times$ the paired sd. Shapes improve without it
-(bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R $-0.046$, P
-$+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed,
-$-482$ unmatched. (Cohorts are audited ground-truth nuclei with a best
-raw-query IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct
-class, \emph{suppressed} = well-formed but decoded as $\varnothing$,
-\emph{unmatched} = no query reaches IoU $>0.5$.) The margins do not add
-recall; they stop the one-to-one head from letting already-good polygons
-die in the empty column. The two margin terms are individually dispensable
-on a single-fold split (each inside $\pm0.002$) but jointly
-super-additive: one requirement, implemented twice.
-
-Removing the foreground map from the cross-attention levels costs
-$-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
-nearly unchanged ($-30$) and
-the polygon metrics dropping (bSQ $-0.0034$): the frozen map buys geometry,
-not the decision. Directly supervising the map with an EDT loss is a clean
-negative ($-0.0030 \pm 0.0003$; $-0.0022 \pm 0.0014$ macro): recall for
-precision with no shape gain.
-Removing the map from the classification head's scalar input is a null
-($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro) whose sign flips across
-folds; together, these
-localize the prior's action to the attention path. A consistent arm's
-paired-delta sd is 0.0003--0.0006, $7$--$14\times$ below the cross-run sd;
-effects of about 0.003 are resolvable only because every arm is evaluated
-on the same three held-out folds as its control.
-
-\subsection{Per-Class Performance and Qualitative Results}
-\label{sec:perclass}
-
-\begin{table}[t]
-\centering
-\caption{Per-category PQ (top) and centroid-detection F1 (bottom), 3-fold
-PanNuke, in percent ($\times100$ of the fractions used elsewhere).
-Comparator columns from \cite{pekar2026lsp}; ours: mean $\pm$ sd over
-rotations.}
-\label{tab:perclass}
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc}
-\toprule
-Method & Neo. & Infl. & Conn. & Dead & Epith. \\
-\midrule
-\multicolumn{6}{c}{\emph{PQ}}\\
-HoVer-NeXt & 53.6 & 41.8 & 41.5 & 15.4 & 51.5 \\
-CellViT    & 58.1 & 41.7 & 42.3 & 14.9 & 58.3 \\
-LKCell     & 58.4 & 43.7 & 42.5 & 15.5 & 58.5 \\
-LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
-\textbf{Ours t12} & \textbf{53.3}$_{\pm0.9}$ & \textbf{40.0}$_{\pm1.1}$ & \textbf{38.8}$_{\pm0.2}$ & \textbf{12.8}$_{\pm5.0}$ & \textbf{52.1}$_{\pm1.2}$ \\
-\midrule
-\multicolumn{6}{c}{\emph{Detection F1}}\\
-HoVer-NeXt & 72.0 & 68.1 & 64.6 & 49.2 & 72.8 \\
-CellViT    & 70.5 & 58.3 & 53.5 & 36.3 & 72.8 \\
-LKCell     & 71.0 & 59.0 & 53.5 & 39.1 & 74.7 \\
-LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
-\textbf{Ours t12} & \textbf{72.2}$_{\pm0.4}$ & \textbf{68.3}$_{\pm0.7}$ & \textbf{60.2}$_{\pm0.6}$ & \textbf{49.2}$_{\pm6.5}$ & \textbf{73.6}$_{\pm0.4}$ \\
-\bottomrule
-\end{tabular*}
-\end{table}
-
-\begin{table*}[t]
-\centering
-\caption{Per-category detection performance (precision, recall, centroid
-F1) on PanNuke, averaged across the three cross-validation folds, in
-percent. Comparator rows from LSP-DETR's per-category table
-\cite{pekar2026lsp}; HoVer-NeXt does not report per-class P/R. Ours: mean
-over the three rotations. Bold marks the best value per column, underline
-the second best.}
-\label{tab:perclass_prf}
-\scriptsize
-\setlength{\tabcolsep}{3.2pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l*{15}{c}}
-\toprule
- & \multicolumn{3}{c}{Neoplastic} & \multicolumn{3}{c}{Inflammatory} & \multicolumn{3}{c}{Connective} & \multicolumn{3}{c}{Dead} & \multicolumn{3}{c}{Epithelial} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}\cmidrule(lr){14-16}
-Model & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ \\
-\midrule
-HoVer-NeXt \cite{baumann2024hovernext} & -- & -- & 72.0 & -- & -- & 68.1 & -- & -- & \underline{64.6} & -- & -- & \underline{49.2} & -- & -- & 72.8 \\
-CellViT \cite{horst2024cellvit} & 71.8 & 69.3 & 70.5 & 59.3 & 57.4 & 58.3 & 54.5 & 52.5 & 53.5 & 43.0 & 31.6 & 36.3 & 72.4 & 73.2 & 72.8 \\
-LKCell \cite{cui2024lkcell} & 70.3 & 71.7 & 71.0 & 58.2 & 59.9 & 59.0 & 57.3 & 50.2 & 53.5 & 45.3 & 34.5 & 39.1 & 74.0 & \textbf{75.5} & \underline{74.7} \\
-LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \textbf{71.1} & \textbf{68.4} & \textbf{69.7} & \textbf{66.8} & \textbf{59.1} & \textbf{62.7} & \textbf{59.4} & \underline{39.8} & \textbf{47.4} & \underline{77.2} & \underline{73.6} & \textbf{75.4} \\
-\textbf{Ours t12} & \underline{75.0}$_{\pm0.4}$ & \underline{69.5}$_{\pm0.9}$ & \underline{72.2}$_{\pm0.4}$ & \underline{70.2}$_{\pm0.2}$ & \underline{66.6}$_{\pm1.1}$ & \underline{68.3}$_{\pm0.7}$ & \underline{65.2}$_{\pm0.4}$ & 55.9$_{\pm1.0}$ & \underline{60.2}$_{\pm0.6}$ & 55.7$_{\pm5.3}$ & \underline{44.3}$_{\pm8.2}$ & \underline{49.2}$_{\pm6.5}$ & \textbf{78.2}$_{\pm0.5}$ & 69.6$_{\pm1.1}$ & 73.6$_{\pm0.4}$ \\
-\textbf{Ours t8} & 74.8$_{\pm0.7}$ & 69.7$_{\pm1.0}$ & 72.1$_{\pm0.5}$ & 70.5$_{\pm0.3}$ & \underline{66.6}$_{\pm0.5}$ & \underline{68.5}$_{\pm0.4}$ & 64.6$_{\pm0.2}$ & \underline{56.8}$_{\pm0.8}$ & \underline{60.4}$_{\pm0.4}$ & \underline{56.1}$_{\pm3.4}$ & \textbf{46.7}$_{\pm5.5}$ & \textbf{50.9}$_{\pm4.6}$ & \underline{78.1}$_{\pm0.5}$ & 70.1$_{\pm1.0}$ & 73.9$_{\pm0.6}$ \\
-\bottomrule
-\end{tabular*}
-\end{table*}
-
 % mPQ columns tinted blue, bPQ columns tinted orange
 \definecolor{mpqbg}{RGB}{235,241,250}
 \definecolor{bpqbg}{RGB}{252,240,233}
+
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
 (held-out folds), in percent: mPQ (blue columns) and bPQ (orange columns)
 per method. Comparator columns from LSP-DETR's per-tissue table
 \cite{pekar2026lsp}; Ours: mean over the three rotations (t12 baseline).
-The macro average row is the mean over the 19 tissues (per-tissue macro);
-the per-image-mean bPQ/mPQ appear in Table~\ref{tab:comparison}.}
+The macro average row is the mean over the 19 tissues (per-tissue
+macro); the per-image-mean bPQ/mPQ appear in the text
+(0.6362/0.4590 for ours).}
 \label{tab:tissue}
 \scriptsize
 \setlength{\tabcolsep}{1.4pt}
@@ -546,6 +357,23 @@ Macro average & 47.7 & 65.6 & 47.4 & 66.9 & 48.5 & 68.0 & 49.8 & 67.9 & 50.3 & 6
 \end{tabular*}
 \end{table*}
 
+Table~\ref{tab:tissue} benchmarks the model per tissue against the state of
+the art under LSP-DETR's 3-fold protocol. Our t12 (FastViT-T12 backbone)
+sits 0.039 bPQ below LSP-DETR at 22\% of its parameters (0.675 vs.\ 0.6362
+per-image mean); at the per-tissue macro level the gap is 2.2 points (67.5
+vs.\ 65.3, the macro row of Table~\ref{tab:tissue}). The tissue ordering is
+stable (Colon and Lung lowest, Liver and Bladder highest), and RayCastED
+trails the best comparator on every tissue by 1.6--4.9 points, with the
+smallest gaps on Bile Duct and Kidney and the largest on Thyroid, Uterus,
+and Ovarian; the deficit is uniform across tissues rather than concentrated
+in a few hard ones. The closest post-processing-dependent model
+(HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
+parameters; NuLite-T, at near-equal parameters (12.05M vs.\ 10.03M, same
+FastViT encoder family), reaches 0.670 \emph{with} watershed; under the
+protocol caveat, that is the concrete price of deleting the post-processing
+stage. Fig.~\ref{fig:tissue} shows qualitative per-tissue results, and
+Fig.~\ref{fig:frontier} places the model on the accuracy/size frontier.
+
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
@@ -559,12 +387,80 @@ ground-truth nuclei. Outlines are colored by nucleus class.}
 \label{fig:tissue}
 \end{figure*}
 
-Table~\ref{tab:perclass} reports per-category PQ and centroid-detection
-F1, Table~\ref{tab:perclass_prf} reports the full per-category precision,
-recall, and F1, and Fig.~\ref{fig:tissue} shows qualitative per-tissue
-results.
-Despite
-the aggregate bPQ gap, the per-class centroid-F1 profile is
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
+\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
+$\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
+circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
+non-held-out protocol). The four RayCastED variants span 0.0033 bPQ while
+a single fold moves a fixed backbone by up to 0.010.}
+\label{fig:frontier}
+\end{figure}
+
+\subsection{Per-Class Detection Benchmark}
+\label{sec:perclass}
+
+\begin{table*}[t]
+\centering
+\caption{Per-category detection performance (precision, recall, centroid
+F1) on PanNuke, averaged across the three cross-validation folds, in
+percent. Comparator rows from LSP-DETR's per-category table
+\cite{pekar2026lsp}; HoVer-NeXt does not report per-class P/R. Ours: mean
+over the three rotations. Bold marks the best value per column, underline
+the second best.}
+\label{tab:perclass_prf}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l*{15}{c}}
+\toprule
+ & \multicolumn{3}{c}{Neoplastic} & \multicolumn{3}{c}{Inflammatory} & \multicolumn{3}{c}{Connective} & \multicolumn{3}{c}{Dead} & \multicolumn{3}{c}{Epithelial} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}\cmidrule(lr){14-16}
+Model & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ \\
+\midrule
+HoVer-NeXt \cite{baumann2024hovernext} & -- & -- & 72.0 & -- & -- & 68.1 & -- & -- & \underline{64.6} & -- & -- & \underline{49.2} & -- & -- & 72.8 \\
+CellViT \cite{horst2024cellvit} & 71.8 & 69.3 & 70.5 & 59.3 & 57.4 & 58.3 & 54.5 & 52.5 & 53.5 & 43.0 & 31.6 & 36.3 & 72.4 & 73.2 & 72.8 \\
+LKCell \cite{cui2024lkcell} & 70.3 & 71.7 & 71.0 & 58.2 & 59.9 & 59.0 & 57.3 & 50.2 & 53.5 & 45.3 & 34.5 & 39.1 & 74.0 & \textbf{75.5} & \underline{74.7} \\
+LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \textbf{71.1} & \textbf{68.4} & \textbf{69.7} & \textbf{66.8} & \textbf{59.1} & \textbf{62.7} & \textbf{59.4} & \underline{39.8} & \textbf{47.4} & \underline{77.2} & \underline{73.6} & \textbf{75.4} \\
+\textbf{Ours t12} & \underline{75.0}$_{\pm0.4}$ & \underline{69.5}$_{\pm0.9}$ & \underline{72.2}$_{\pm0.4}$ & \underline{70.2}$_{\pm0.2}$ & \underline{66.6}$_{\pm1.1}$ & \underline{68.3}$_{\pm0.7}$ & \underline{65.2}$_{\pm0.4}$ & 55.9$_{\pm1.0}$ & \underline{60.2}$_{\pm0.6}$ & 55.7$_{\pm5.3}$ & \underline{44.3}$_{\pm8.2}$ & \underline{49.2}$_{\pm6.5}$ & \textbf{78.2}$_{\pm0.5}$ & 69.6$_{\pm1.1}$ & 73.6$_{\pm0.4}$ \\
+\textbf{Ours t8} & 74.8$_{\pm0.7}$ & 69.7$_{\pm1.0}$ & 72.1$_{\pm0.5}$ & 70.5$_{\pm0.3}$ & \underline{66.6}$_{\pm0.5}$ & \underline{68.5}$_{\pm0.4}$ & 64.6$_{\pm0.2}$ & \underline{56.8}$_{\pm0.8}$ & \underline{60.4}$_{\pm0.4}$ & \underline{56.1}$_{\pm3.4}$ & \textbf{46.7}$_{\pm5.5}$ & \textbf{50.9}$_{\pm4.6}$ & \underline{78.1}$_{\pm0.5}$ & 70.1$_{\pm1.0}$ & 73.9$_{\pm0.6}$ \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Per-category PQ (top) and centroid-detection F1 (bottom), 3-fold
+PanNuke, in percent ($\times100$ of the fractions used elsewhere).
+Comparator columns from \cite{pekar2026lsp}; ours: mean $\pm$ sd over
+rotations.}
+\label{tab:perclass}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc}
+\toprule
+Method & Neo. & Infl. & Conn. & Dead & Epith. \\
+\midrule
+\multicolumn{6}{c}{\emph{PQ}}\\
+HoVer-NeXt & 53.6 & 41.8 & 41.5 & 15.4 & 51.5 \\
+CellViT    & 58.1 & 41.7 & 42.3 & 14.9 & 58.3 \\
+LKCell     & 58.4 & 43.7 & 42.5 & 15.5 & 58.5 \\
+LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
+\textbf{Ours t12} & \textbf{53.3}$_{\pm0.9}$ & \textbf{40.0}$_{\pm1.1}$ & \textbf{38.8}$_{\pm0.2}$ & \textbf{12.8}$_{\pm5.0}$ & \textbf{52.1}$_{\pm1.2}$ \\
+\midrule
+\multicolumn{6}{c}{\emph{Detection F1}}\\
+HoVer-NeXt & 72.0 & 68.1 & 64.6 & 49.2 & 72.8 \\
+CellViT    & 70.5 & 58.3 & 53.5 & 36.3 & 72.8 \\
+LKCell     & 71.0 & 59.0 & 53.5 & 39.1 & 74.7 \\
+LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
+\textbf{Ours t12} & \textbf{72.2}$_{\pm0.4}$ & \textbf{68.3}$_{\pm0.7}$ & \textbf{60.2}$_{\pm0.6}$ & \textbf{49.2}$_{\pm6.5}$ & \textbf{73.6}$_{\pm0.4}$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:perclass_prf} reports the full per-category precision,
+recall, and centroid F1, and Table~\ref{tab:perclass} reports per-category
+PQ. Despite the aggregate bPQ gap, the per-class centroid-F1 profile is
 competitive: Dead F1 0.492 matches HoVer-NeXt and exceeds LSP-DETR (0.474),
 LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
 (0.697) and leads CellViT/LKCell ($\approx$0.59); Connective 0.602 trails
@@ -575,47 +471,120 @@ quality and category-level PQ that LSP-DETR reported for itself. Dead is
 fold-noise-dominated (65--97 images per fold contain Dead;
 our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
 PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
-Table~\ref{tab:perclass}). Table~\ref{tab:tissue} breaks bPQ down per
-tissue: the tissue ordering is stable (Colon and Lung lowest, Liver and
-Bladder highest), and RayCastED trails the best comparator on every tissue
-by 1.6--4.9 points, with the smallest gaps on Bile Duct and Kidney and the
-largest on Thyroid, Uterus, and Ovarian; the deficit is uniform across
-tissues rather than concentrated in a few hard ones.
+Table~\ref{tab:perclass}).
 
-\subsection{Edge Deployment}
+\subsection{Compute Cost}
 
 \begin{table}[t]
 \centering
-\caption{Edge deployment: network-only latency (TensorRT FP16, batch 8,
-Jetson Orin Nano 8GB, JetPack 6.2). Latency-only; accuracy
-re-verification pending.}
-\label{tab:deploy}
+\caption{Compute cost. Complexity classes as classified in
+\cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
+polygons or contour samples); GFLOPs include the frozen oracle forward for
+our variants (7.68--14.99 GFLOPs). Latency: network-only, TensorRT FP16,
+batch 8, Jetson Orin Nano 8GB, mean over the three rotations; -- = not
+measured (our s12/sa12 are not deployed) or not comparable (comparators
+report whole-slide s/mm$^2$ on an H100; Sec.~\ref{sec:deploy}).}
+\label{tab:compute}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrlr}
 \toprule
-Run & Params & GFLOPs & ms/image & img/s \\
+Method & Params & GFLOPs & Complexity & Latency \\
 \midrule
-r1, t8   & 6.20M  & 16.69 & 21.8 & 45.9 \\
-r1, t12  & 10.03M & 24.97 & 24.7 & 40.5 \\
-r2, t8   & 6.20M  & 16.69 & 22.3 & 44.8 \\
-r2, t12  & 10.03M & 24.97 & 24.2 & 41.3 \\
-r3, t8   & 6.20M  & 16.69 & 21.9 & 45.7 \\
-r3, t12  & 10.03M & 24.97 & 24.6 & 40.7 \\
+LKCell \cite{cui2024lkcell}         & 163.8M & 48    & $O(n\log n + kn)$ & -- \\
+CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214   & $O(n^2)$ & -- \\
+CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30    & $O(n + k^2)$ & -- \\
+StarDist \cite{schmidt2018stardist} & 32.3M  & 35    & $O(n + k^2)$ & -- \\
+HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$ & -- \\
+LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ & -- \\
+NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ & -- \\
+\midrule
+\textbf{RayCastED t8}  & \textbf{6.20M}  & \textbf{16.69} & $O(n)$ & \textbf{22.0} \\
+\textbf{RayCastED t12} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ & \textbf{24.5} \\
+\textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & $O(n)$ & -- \\
+\textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & $O(n)$ & -- \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-The exported ONNX graph contains only the raw decoder outputs
-($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
-decode contract is reproduced host-side and is constant-cost: there is
-nothing to post-process except rasterization and evaluator-side overlap
-resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8),
-Table~\ref{tab:deploy}. For scale: the comparators' published whole-slide
-timings (TCGA, H100)
-range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net), with
-post-processing included where reported \cite{pekar2026lsp}; ours has no
-post-processing to include.
+Table~\ref{tab:compute} separates the two cost axes: the network
+(parameters, FLOPs) and the assembly stage (post-processing, folded into
+the complexity classes). Every comparator requires post-hoc instance
+assembly, and its complexity class includes the assembly stage, while
+RayCastED is $O(n)$ with no assembly stage and the smallest footprint on
+the frontier. The latency column adds the deployment dimension: our t8 and
+t12 run at 22.0 and 24.5 ms per image, network-only, on a Jetson Orin Nano
+8GB (mean over the three rotations; Sec.~\ref{sec:deploy}); s12 and sa12
+are not deployed, and the comparators' published latencies are whole-slide
+s/mm$^2$ on an H100 \cite{pekar2026lsp}, not directly comparable.
+
+\subsection{Ablation Study}
+
+\begin{table}[t]
+\centering
+\caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
+variance). GFLOPs include the oracle forward. No ranking is claimed.}
+\label{tab:backbone}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrcc}
+\toprule
+Backbone & Params & GFLOPs & bPQ & mPQ \\
+\midrule
+\texttt{fastvit\_t8}   & 6.20M  & 16.69 & \makecell{0.6340\\$\pm$0.0036} & \makecell{0.4564\\$\pm$0.0050} \\
+\texttt{fastvit\_t12}  & 10.03M & 24.97 & \makecell{0.6362\\$\pm$0.0047} & \makecell{0.4590\\$\pm$0.0077} \\
+\texttt{fastvit\_s12}  & 11.95M & 26.58 & \makecell{0.6371\\$\pm$0.0054} & \makecell{0.4575\\$\pm$0.0057} \\
+\texttt{fastvit\_sa12} & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
+variants span 0.0033 bPQ while one fold moves a fixed backbone by 0.010;
+rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
+fold 2 is hardest. No backbone ranking is claimed; the finding is
+insensitivity, which licenses running all mechanism arms at t12 only.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
+\caption{Paired mechanism deltas against the rotation-matched t12 control
+(baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both
+per-tissue macro, $\pm$ paired sd), in units of $10^{-3}$; the
+per-image-mean bPQ deltas are quoted in the text. Only the ownership margin
+pair is both large and consistent; the score-head arm is a null whose sign
+flips across folds.}
+\label{fig:deltas}
+\end{figure}
+
+The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one mechanism
+per arm, each against its rotation-matched control. Removing the ownership
+margins costs $-0.0085 \pm 0.0006$ bPQ ($-0.0060 \pm 0.0004$ at the
+per-tissue macro level), negative in all three rotations (spread 0.0011);
+the effect is about $14\times$ the paired sd. Shapes improve without it
+(bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R $-0.046$, P
+$+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed,
+$-482$ unmatched. (Cohorts are audited ground-truth nuclei with a best
+raw-query IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct
+class, \emph{suppressed} = well-formed but decoded as $\varnothing$,
+\emph{unmatched} = no query reaches IoU $>0.5$.) The margins do not add
+recall; they stop the one-to-one head from letting already-good polygons
+die in the empty column. The two margin terms are individually dispensable
+on a single-fold split (each inside $\pm0.002$) but jointly
+super-additive: one requirement, implemented twice.
+
+Removing the foreground map from the cross-attention levels costs
+$-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
+nearly unchanged ($-30$) and the polygon metrics dropping (bSQ $-0.0034$):
+the frozen map buys geometry, not the decision. Directly supervising the
+map with an EDT loss is a clean negative ($-0.0030 \pm 0.0003$;
+$-0.0022 \pm 0.0014$ macro): recall for precision with no shape gain.
+Removing the map from the classification head's scalar input is a null
+($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro) whose sign flips across
+folds; together, these localize the prior's action to the attention path. A
+consistent arm's paired-delta sd is 0.0003--0.0006, $7$--$14\times$ below
+the cross-run sd; effects of about 0.003 are resolvable only because every
+arm is evaluated on the same three held-out folds as its control.
 
 \subsection{Failure Analysis: The Foreground Decision}
 \label{sec:failure}
@@ -650,7 +619,7 @@ decisive, not a near tie. Fig.~\ref{fig:counts} shows the margin pair is
 the mechanism that directly attacks it: without the margins, 457--514 more
 well-formed polygons per rotation die in the empty column. Classification
 errors are the second cohort (\emph{wrong\_type}), quantified per class in
-Table~\ref{tab:perclass} and untouched by every mechanism tried
+Table~\ref{tab:perclass_prf} and untouched by every mechanism tried
 (Connective 27.2\% of matched nuclei type-wrong, Inflammatory 17.4\%, Dead
 22.5\%, Neoplastic 9.1\%, Epithelial 10.0\%; 3,188 total across the pooled
 audits). The binding constraint is the one-to-one decision rule itself,
@@ -658,6 +627,20 @@ not representation capacity: consistent with this, capacity knobs (decoder
 geometry, 18 configurations, 0.0032 spread, ranking not transferring
 across widths) and matcher-cost variants were all tried without moving the
 frontier.
+
+\subsection{Edge Deployment}
+\label{sec:deploy}
+
+The exported ONNX graph contains only the raw decoder outputs
+($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
+decode contract is reproduced host-side and is constant-cost: there is
+nothing to post-process except rasterization and evaluator-side overlap
+resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), the t8 and
+t12 variants run at 21.8--24.7 ms/image network-only across the three
+rotations (Table~\ref{tab:compute}). For scale: the comparators' published
+whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
+21.2 s/mm$^2$ (CPP-Net), with post-processing included where reported
+\cite{pekar2026lsp}; ours has no post-processing to include.
 
 \section{Discussion}
 
