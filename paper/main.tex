@@ -448,8 +448,9 @@ fractions used elsewhere). Comparator columns from \cite{pekar2026lsp};
 RayCastED rows: mean $\pm$ sd over rotations. Centroid F1 appears per category in
 Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
-\scriptsize
+\small
 \setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.25}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc}
 \toprule
 Method & Neo. & Infl. & Conn. & Dead & Epith. \\
@@ -465,12 +466,11 @@ LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
 \begin{minipage}[t]{0.5\textwidth}
 \vspace{0pt}
 \centering
-\includegraphics[width=0.85\linewidth]{fig_efficiency_frontier.pdf}
+\includegraphics[width=0.68\linewidth]{fig_efficiency_frontier.pdf}
 \captionof{figure}{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
 $\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
 circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
-non-held-out protocol). The four RayCastED variants span 0.0033 bPQ while
-a single fold moves a fixed backbone by up to 0.010.}\label{fig:frontier}
+non-held-out protocol).}\label{fig:frontier}
 \end{minipage}
 \end{table*}
 \begin{figure*}[t]
