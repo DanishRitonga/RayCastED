@@ -80,7 +80,8 @@ one-to-one assignment, edge deployment, panoptic quality.
 
 \subsection{Problem Formulation}
 
-\textbf{The lightweight problem.} Nuclei segmentation is the entry point of
+\paragraph{The lightweight problem}
+Nuclei segmentation is the entry point of
 computational pathology (tumor grading, cellular composition,
 tumor-infiltrating-lymphocyte (TIL) scoring \cite{basu2024survey}), and it is
 increasingly expected to run where the
@@ -98,7 +99,8 @@ The lightweight regime (models under roughly 35M parameters that such
 devices can host) is where the field's accuracy/size frontier is
 thinnest, and where most clinical installations will have to operate.
 
-\textbf{Probing what lightweight models do instead.} How do existing
+\paragraph{Probing what lightweight models do instead}
+How do existing
 lightweight models resolve individual nuclei, then? The answer is: not in
 the network. The network itself sets the primary compute bill (parameters and
 FLOPs, which is what Table~\ref{tab:comparison}'s efficiency columns
@@ -126,8 +128,7 @@ only post-processing-free method was 45M.
 
 \subsection{Contribution: RayCastED}
 
-This paper presents
-RayCastED as an alternative: a lightweight model whose detection, ownership,
+This paper presents RayCastED as an alternative: a lightweight model whose detection, ownership,
 and segmentation decisions are all made inside a single forward pass, with
 no multi-stage hand-off and no post-hoc assembly of any kind. A
 \emph{frozen foreground prior}: a U-Net trained beforehand, per rotation
@@ -165,7 +166,8 @@ Sec.~\ref{sec:failure}.
 
 \subsection{Related Work}
 
-\textbf{Lightweight models and their post-processing dependency.} StarDist
+\paragraph{Lightweight models and their post-processing dependency}
+StarDist
 predicts radial distances per pixel and deduplicates with NMS
 \cite{schmidt2018stardist}; HoVer-Net \cite{graham2019hovernet} and
 HoVer-NeXt \cite{baumann2024hovernext} predict horizontal/vertical maps and
@@ -176,7 +178,8 @@ threshold, watershed, and morphological post-processing. The pattern is
 consistent: small models lean hardest on post-hoc cleanup. We remove the
 safety net entirely, which is only possible because ownership is structural.
 
-\textbf{DETR-based nuclei segmentation.} DETR introduced parallel set
+\paragraph{DETR-based nuclei segmentation}
+DETR introduced parallel set
 prediction with a no-object class \cite{carion2020detr}; Deformable DETR and
 DINO made it trainable at scale \cite{zhu2021deformable,zhang2023dino}.
 LSP-DETR \cite{pekar2026lsp} is the direct predecessor of our head: grid
@@ -185,7 +188,8 @@ column, and star-convex objects. We keep its query construction and matcher
 form, replace its backbone-FPN with a \emph{frozen foreground prior}, add
 ownership margins, and study what that prior is actually for.
 
-\textbf{One-to-one assignment as the ownership mechanism.} In one-stage
+\paragraph{One-to-one assignment as the ownership mechanism}
+In one-stage
 detection, one-to-one assignment removes the need for NMS; SAP-DETR
 \cite{liu2023sapdetr} popularised dense query grids with local refinement,
 which LSP-DETR and this work both build on. We extend this to instance
@@ -549,9 +553,9 @@ and consistent; the score-head arm is a null whose sign flips across folds.}
 \end{figure*}
 
 Table~\ref{tab:mechanisms} and Fig.~\ref{fig:deltas}.
-\textbf{Margins off: $-0.0085 \pm 0.0006$ bPQ.} Negative in all three
-rotations (spread 0.0011); the effect, $-0.0085$,
-is about $14\times$ the paired sd. Shapes improve
+\paragraph{Ownership margins off ($-0.0085 \pm 0.0006$ bPQ)}
+Negative in all three rotations (spread 0.0011); the effect is about
+$14\times$ the paired sd. Shapes improve
 without it (bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R
 $-0.046$, P $+0.050$). Cohorts: $-447$ matched, $+482$
 well-formed-but-suppressed, $-482$
@@ -564,13 +568,13 @@ recall; they stop the one-to-one head from letting already-good polygons die
 in the empty column. The two margin terms are individually dispensable
 on a single-fold split (each inside $\pm0.002$) but jointly super-additive:
 one requirement,
-implemented twice. \textbf{Map off the cross-attention levels:
-$-0.0038 \pm 0.0006$.} Matched count nearly unchanged ($-30$); polygon
+implemented twice. \paragraph{Map off the cross-attention levels ($-0.0038 \pm 0.0006$)}
+Matched count nearly unchanged ($-30$); polygon
 metrics drop (bSQ $-0.0034$). The frozen map buys geometry, not the
-decision. \textbf{Map off the score head: $+0.0009 \pm 0.0020$, a null}
-whose sign flips across folds; together with the above, the prior's action
-is localized to the attention path. \textbf{Direct map supervision on:
-$-0.0030 \pm 0.0003$, a clean negative}: recall for precision with no
+decision. \paragraph{Map off the score head ($+0.0009 \pm 0.0020$)}
+A null whose sign flips across folds; together with the above, the prior's action
+is localized to the attention path. \paragraph{Direct map supervision on ($-0.0030 \pm 0.0003$)}
+A clean negative: recall for precision with no
 shape gain. A consistent arm's paired-delta sd is 0.0003--0.0006,
 $7$--$14\times$ below the cross-run sd; effects of about 0.003 are
 resolvable only because every arm is evaluated on the same three held-out
