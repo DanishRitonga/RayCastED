@@ -13,6 +13,9 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{subfig}
+\setcounter{dbltopnumber}{3}
+\renewcommand{\dbltopfraction}{0.95}
+
 \graphicspath{{fig/}{../docs/paper/}}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
@@ -533,7 +536,9 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 \end{tabular*}
 \end{table}
 
-\begin{figure}[t]
+
+
+\begin{figure}[H]
 \centering
 \includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
 \caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
@@ -544,7 +549,17 @@ a single fold moves a fixed backbone by up to 0.010.}
 \label{fig:frontier}
 \end{figure}
 
+
+
 \subsection{Ablation Study}
+
+
+
+The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
+variants span 0.0033 bPQ while one fold moves a fixed backbone by 0.010;
+rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
+fold 2 is hardest. No backbone ranking is claimed; the finding is
+insensitivity, which licenses running all mechanism arms at t12 only.
 
 \begin{table}[t]
 \centering
@@ -565,11 +580,7 @@ Variant & Params & GFLOPs & bPQ & mPQ \\
 \end{tabular*}
 \end{table}
 
-The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
-variants span 0.0033 bPQ while one fold moves a fixed backbone by 0.010;
-rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
-fold 2 is hardest. No backbone ranking is claimed; the finding is
-insensitivity, which licenses running all mechanism arms at t12 only.
+
 
 \begin{figure}[t]
 \centering
