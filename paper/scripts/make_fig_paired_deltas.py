@@ -89,7 +89,7 @@ def main():
     ax.set_yticklabels([a[0] for a in ARMS], fontsize=7.5)
     ax.set_xlabel('mean $\\Delta$ vs. rotation-matched control '
                   '($\\times 10^{-3}$)', fontsize=8)
-    ax.set_xlim(-9.6, 5.6)
+    ax.set_xlim(-12.5, 5.6)
     ax.set_ylim(0.0, len(ARMS) + 0.35)
     ax.set_xticks([-5, 0, 5])
     ax.tick_params(axis='x', labelsize=7.5)
