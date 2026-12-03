@@ -67,7 +67,7 @@ empty column, while the frozen prior acts geometrically ($-0.0038$ as a
 cross-attention level) and direct supervision of the map is negative. The
 residual gap localizes to the one-to-one decision rule, not representation:
 segmentation quality (bSQ) is flat across all 12 runs. On a Jetson Orin Nano,
-the exported ONNX graph runs at 21.8--24.7 ms/image (TensorRT FP16) with
+the exported ONNX graph runs at 20.0--23.2 ms/image (TensorRT FP16) with
 nothing to post-process.
 \end{abstract}
 
@@ -140,7 +140,7 @@ $0.6362 \pm 0.0047$ bPQ (0.6340 at 6.20M) on PanNuke 3-fold CV under
 LSP-DETR's protocol, 0.039 bPQ below the only other post-processing-free
 method at 22\% of its parameters, and within 0.020 of the closest
 post-processing-dependent model, at 28\% of that model's parameters. The
-second contribution is the edge measurement: 21.8--24.7 ms/image (TensorRT
+second contribution is the edge measurement: 20.0--23.2 ms/image (TensorRT
 FP16, batch 8, Jetson Orin Nano 8GB), with an ONNX graph that contains only
 raw decoder outputs, so the no-assembly claim holds in deployment, not just
 in training.
@@ -686,8 +686,11 @@ The exported ONNX graph contains only the raw decoder outputs
 decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap
 resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), the t8 and
-t12 variants run at 21.8--24.7 ms/image network-only across the three
-rotations. For scale: the comparators' published
+t12 variants run at 20.0--23.2 ms/image network-only across the three
+rotations: the t8 at 20.0--20.4 ms/image ($49.1$--$49.9$~img/s) and the t12
+at 23.0--23.2 ms/image ($43.2$--$43.6$~img/s), each rotation within
+$0.5$~ms of its batch mean at p95 and using about $2.5$~GB of device
+memory. For scale: the comparators' published
 whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 21.2 s/mm$^2$ (CPP-Net), with post-processing included where reported
 \cite{pekar2026lsp}; ours has no post-processing to include.
