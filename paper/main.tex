@@ -319,7 +319,7 @@ variant).}
 \label{tab:comparison}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrll}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrll}
 \toprule
 Method & Params & GFLOPs & bPQ & mPQ & Complexity & Post-processing \\
 \midrule
@@ -337,7 +337,7 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & 0.670 & 0.490 & $
 \textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & \textbf{0.6371 $\pm$ 0.0054} & \textbf{0.4575 $\pm$ 0.0057} & $O(n)$ & none \\
 \textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & \textbf{0.6373 $\pm$ 0.0028} & \textbf{0.4591 $\pm$ 0.0054} & $O(n)$ & none \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}
 
 \begin{figure}[t]
@@ -371,7 +371,7 @@ variance). GFLOPs include the oracle forward. No ranking is claimed.}
 \label{tab:backbone}
 \small
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrcc}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrcc}
 \toprule
 Backbone & Params & GFLOPs & bPQ & mPQ \\
 \midrule
@@ -380,7 +380,7 @@ Backbone & Params & GFLOPs & bPQ & mPQ \\
 \texttt{fastvit\_s12}  & 11.95M & 26.58 & \makecell{0.6371\\$\pm$0.0054} & \makecell{0.4575\\$\pm$0.0057} \\
 \texttt{fastvit\_sa12} & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
@@ -446,7 +446,7 @@ rotations.}
 \label{tab:perclass}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lccccc}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc}
 \toprule
 Method & Neo. & Infl. & Conn. & Dead & Epith. \\
 \midrule
@@ -464,7 +464,7 @@ LKCell     & 71.0 & 59.0 & 53.5 & 39.1 & 74.7 \\
 LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
 \textbf{Ours t12} & \textbf{72.2}$_{\pm0.4}$ & \textbf{68.3}$_{\pm0.7}$ & \textbf{60.2}$_{\pm0.6}$ & \textbf{49.2}$_{\pm6.5}$ & \textbf{73.6}$_{\pm0.4}$ \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{figure*}[t]
@@ -506,7 +506,7 @@ re-verification pending.}
 \label{tab:deploy}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrr}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
 Run & Params & GFLOPs & ms/image & img/s \\
 \midrule
@@ -517,7 +517,7 @@ r2, t12  & 10.03M & 24.97 & 24.2 & 41.3 \\
 r3, t8   & 6.20M  & 16.69 & 21.9 & 45.7 \\
 r3, t12  & 10.03M & 24.97 & 24.6 & 40.7 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 The exported ONNX graph contains only the raw decoder outputs
