@@ -186,8 +186,8 @@ margin pair acts directly on the latter.
 \subsection{RayCastED Architecture}
 \label{sec:arch}
 
-Fig.~\ref{fig:arch} shows the full architecture and Fig.~\ref{fig:layer}
-one decoder layer in detail. Each nucleus is a star-convex polygon: a
+Fig.~\ref{fig:arch} shows the full architecture (a) and one decoder
+layer in detail (b). Each nucleus is a star-convex polygon: a
 centroid and 64 radial distances sampled at uniform angles
 \cite{schmidt2018stardist,xie2020polarmask}. The detector emits two
 tensors: polygons $(B, 400, 66)$ for a batch of $B$ tiles (i.e.\ $cx, cy,
@@ -222,35 +222,30 @@ keeps each centroid inside its grid cell. At inference, a query is kept iff
 a real-class argmax beats the empty column $\varnothing$;
 $1-P(\varnothing)$ is a ranking score only.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\fbox{\parbox[c][0.42\columnwidth][c]{0.9\columnwidth}{\centering
-\small Architecture figure (drawn manually)}}
-\caption{RayCastED overview. A NuLite U-Net is trained per rotation as a
-foreground--background oracle on the training fold, frozen for the first 50
-epochs and then thawed except its prediction head; the detector consumes its
-fusion features through DW-PW adapters ($b_3$--$b_5$) and its foreground map
-as a fourth cross-attention level plus the foreground-map scalar in the
+\fbox{\parbox[c][0.40\textwidth][c]{0.46\textwidth}{\centering
+\small (a) Architecture figure (drawn manually)}}
+\hfill
+\fbox{\parbox[c][0.40\textwidth][c]{0.46\textwidth}{\centering
+\small (b) Layer detail figure (drawn manually)}}
+\caption{RayCastED. (a) Overview: a NuLite U-Net is trained per rotation as
+a foreground--background oracle on the training fold, frozen for the first
+50 epochs and then thawed except its prediction head; the detector consumes
+its fusion features through DW-PW adapters ($b_3$--$b_5$) and its foreground
+map as a fourth cross-attention level plus the foreground-map scalar in the
 classification head. Five deformable decoder layers share three weight
 groups and refine 400 fixed grid queries into 66-dimensional radial
 polygons; per-layer heads provide auxiliary supervision. A query is kept
 only when a real class argmax exceeds the explicit empty column: no
-threshold, NMS, clustering, or deduplication.}
+threshold, NMS, clustering, or deduplication. (b) One transformer layer:
+self-attention (over $Q,K,V$ with position encodings) $\rightarrow$ Norm
+$\rightarrow$ cross-attention over the detector feature levels
+($b_3,b_4,b_5$ + map) $\rightarrow$ Norm $\rightarrow$ FFN $\rightarrow$
+Norm, with residual paths; per-layer heads ($W_c$ for class, MLPs for
+position and radius) are supervised auxiliarily.}
 \label{fig:arch}
-\end{figure}
-
-\begin{figure}[t]
-\centering
-\fbox{\parbox[c][0.55\columnwidth][c]{0.9\columnwidth}{\centering
-\small Layer detail figure (drawn manually)}}
-\caption{One transformer layer. Self-attention (over $Q,K,V$ with position
-encodings) $\rightarrow$ Norm $\rightarrow$ cross-attention over
-the detector feature levels ($b_3,b_4,b_5$ + map) $\rightarrow$ Norm
-$\rightarrow$ FFN $\rightarrow$ Norm, with residual paths; per-layer heads
-($W_c$ for class, MLPs for position and radius) are supervised
-auxiliarily.}
-\label{fig:layer}
-\end{figure}
+\end{figure*}
 
 \subsection{Loss and Matching}
 
@@ -394,40 +389,19 @@ rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
 fold 2 is hardest. No backbone ranking is claimed; the finding is
 insensitivity, which licenses running all mechanism arms at t12 only.
 
-\begin{table*}[t]
-\centering
-\caption{Paired mechanism ablations (t12, one mechanism removed per arm,
-each against its rotation-matched control; $\Delta$ in absolute PQ
-fractions ($\times100$ = PQ points), $\Delta$P/R in absolute fractions,
-cohorts = audited nuclei; the $\Delta$macro mPQ column is the per-tissue
-macro delta).}
-\label{tab:mechanisms}
-\small
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lrrrrrrrrr}
-\toprule
-Arm & $\Delta$bPQ & $\Delta$macro mPQ & $\Delta$bSQ & $\Delta$bDQ & $\Delta$P & $\Delta$R & matched & suppr. & unm. \\
-\midrule
-margins off          & $-0.0085_{\pm0.0006}$ & $-0.0045_{\pm0.0020}$ & $+0.0023$ & $-0.0147$ & $+0.050$ & $-0.046$ & $-447$ & $+482$ & $-482$ \\
-map off cross-attn levels & $-0.0038_{\pm0.0006}$ & $-0.0057_{\pm0.0025}$ & $-0.0034$ & $-0.0019$ & $+0.002$ & $-0.004$ & $-30$  & $+25$ & $-1$ \\
-map supervision on   & $-0.0030_{\pm0.0003}$ & $-0.0035_{\pm0.0031}$ & $-0.0007$ & $-0.0036$ & $+0.013$ & $-0.014$ & $-123$ & $+108$ & $-116$ \\
-map off score head   & $+0.0009_{\pm0.0020}$ & $-0.0014_{\pm0.0036}$ & $+0.0011$ & $+0.0005$ & $-0.002$ & $+0.003$ & $+24$  & $-19$ & $+28$ \\
-\bottomrule
-\end{tabular}
-\end{table*}
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{fig_paired_deltas.pdf}
+\includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
 \caption{Paired mechanism deltas against the rotation-matched t12 control
 (baseline = 0). Bars: $\Delta$bPQ ($\pm$ paired sd) and $\Delta$macro mPQ
 ($\pm$ paired sd, derived). Only the ownership margin pair is both large
 and consistent; the score-head arm is a null whose sign flips across folds.}
 \label{fig:deltas}
-\end{figure*}
+\end{figure}
 
-The paired mechanism ablations (Table~\ref{tab:mechanisms},
-Fig.~\ref{fig:deltas}) remove one mechanism per arm, each against its
+The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one
+mechanism per arm, each against its
 rotation-matched control. Removing the ownership margins costs
 $-0.0085 \pm 0.0006$ bPQ, negative in all three rotations (spread 0.0011);
 the effect is about $14\times$ the paired sd. Shapes improve without it
@@ -487,18 +461,18 @@ LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{tissue_grid.pdf}
-\caption{Per-tissue qualitative results on the held-out fold (rotation $r_1$,
-t12 baseline). Left: ground truth; right: model prediction (raw $nc{+}1$
-argmax, no confidence threshold, NMS, or deduplication). For each tissue we
-show the tile whose per-tile bPQ is closest to that tissue's 75th percentile
-among tiles with $\geq18$ nuclei; the $128\times128$ px crop is the window
-containing the most fully contained ground-truth nuclei. Outlines are
-colored by nucleus class.}
+\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
+\caption{Per-tissue qualitative results on the held-out fold (rotation
+$r_1$, t12 baseline). For each tissue: left, ground truth; right, model
+prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
+deduplication). We show the tile whose per-tile bPQ is closest to that
+tissue's 75th percentile among tiles with $\geq18$ nuclei; the
+$128\times128$ px crop is the window containing the most fully contained
+ground-truth nuclei. Outlines are colored by nucleus class.}
 \label{fig:tissue}
-\end{figure}
+\end{figure*}
 
 Table~\ref{tab:perclass} reports per-category PQ and centroid-detection
 F1, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.

@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 MM = 1 / 25.4
-FIG_W_MM, FIG_H_MM = 181.0, 60.0
+FIG_W_MM, FIG_H_MM = 88.0, 64.0
 
 C_BPQ = '#4C72B0'
 C_MPQ = '#DD8452'
@@ -31,17 +31,17 @@ C_MPQ = '#DD8452'
 # Per-rotation ΔbPQ / Δmacro mPQ vs each rotation's own t12 control (r1, r2, r3),
 # from the CV record's per-rotation tables.
 ARMS = [
-    ('ownership margins off', [-0.0083, -0.0091, -0.0080], [-0.0042, -0.0066, -0.0026]),
-    ('map off cross-attn levels', [-0.0040, -0.0042, -0.0031], [-0.0080, -0.0059, -0.0031]),
-    ('direct map supervision on', [-0.0029, -0.0034, -0.0028], [-0.0049, -0.0056, 0.0001]),
-    ('map off score head (null)', [-0.0007, 0.0002, 0.0031], [-0.0041, -0.0029, 0.0027]),
+    ('margins off', [-0.0083, -0.0091, -0.0080], [-0.0042, -0.0066, -0.0026]),
+    ('map off attn levels', [-0.0040, -0.0042, -0.0031], [-0.0080, -0.0059, -0.0031]),
+    ('map supervision on', [-0.0029, -0.0034, -0.0028], [-0.0049, -0.0056, 0.0001]),
+    ('score head (null)', [-0.0007, 0.0002, 0.0031], [-0.0041, -0.0029, 0.0027]),
 ]
 
 
 def main():
     """Render F4, the paired mechanism-ablation comparison."""
     fig, ax = plt.subplots(figsize=(FIG_W_MM * MM, FIG_H_MM * MM))
-    fig.subplots_adjust(left=0.27, right=0.985, bottom=0.26, top=0.93)
+    fig.subplots_adjust(left=0.33, right=0.93, bottom=0.26, top=0.93)
 
     ys = np.arange(len(ARMS))[::-1] * 1.0
     h = 0.30
@@ -61,7 +61,7 @@ def main():
         ax.annotate(
             f'{bpq:+.4f} ± {bpq_sd:.4f}', (outer, y + h / 2 + 0.03),
             xytext=(-6 if bpq < 0 else 6, 0), textcoords='offset points',
-            fontsize=7, va='center', ha='right' if bpq < 0 else 'left',
+            fontsize=6, va='center', ha='right' if bpq < 0 else 'left',
             color='#222222', zorder=5,
         )
         # Δmacro mPQ bar with paired sd
@@ -74,19 +74,19 @@ def main():
         ax.annotate(
             f'{mpq:+.4f} ± {mpq_sd:.4f}', (outer_m, y - h / 2 - 0.03),
             xytext=(-6 if mpq < 0 else 6, 0), textcoords='offset points',
-            fontsize=7, va='center', ha='right' if mpq < 0 else 'left',
+            fontsize=6, va='center', ha='right' if mpq < 0 else 'left',
             color='#555555', zorder=5,
         )
 
     ax.axvline(0.0, color='#555555', linewidth=1.0, linestyle='--', zorder=2)
     ax.annotate(
-        'baseline', (0.0, len(ARMS) - 0.42), ha='left', va='top', fontsize=7.5,
+        'baseline', (0.0, len(ARMS) - 0.42), ha='left', va='top', fontsize=6.5,
         color='#555555',
     )
     ax.set_yticks(ys)
-    ax.set_yticklabels([a[0] for a in ARMS], fontsize=9)
+    ax.set_yticklabels([a[0] for a in ARMS], fontsize=7.5)
     ax.set_xlabel('mean Δ vs. rotation-matched control', fontsize=9)
-    ax.set_xlim(-0.0140, 0.0075)
+    ax.set_xlim(-0.0140, 0.0092)
     ax.set_ylim(-0.6, len(ARMS) - 0.15)
     ax.set_xticks([-0.010, -0.005, 0.0, 0.005])
     ax.set_xticklabels(['−0.010', '−0.005', '0', '+0.005'])
