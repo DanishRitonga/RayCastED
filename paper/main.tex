@@ -320,8 +320,9 @@ truth) is at least $0.5$,
 L_{\text{m2}} = \tfrac{1}{|\mathcal{V}|}\sum_{q\in\mathcal{V}}
 \mathrm{softplus}\big(\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big),
 \end{equation}
-with $\mathcal{V}$ the viable matched queries. Without these terms,
-already-well-formed polygons die in the empty column
+with $\mathcal{V}$ the viable matched queries. Both margin terms are
+active in the shipped configuration, applied at the final decoder layer
+only; without them, already-well-formed polygons die in the empty column
 (Sec.~\ref{sec:failure}).
 
 \section{Experimental Results}
