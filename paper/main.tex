@@ -433,16 +433,9 @@ ground-truth nuclei. Outlines are colored by nucleus class.}
 \label{fig:tissue}
 \end{figure*}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
-\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
-$\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
-circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
-non-held-out protocol). The four RayCastED variants span 0.0033 bPQ while
-a single fold moves a fixed backbone by up to 0.010.}
-\label{fig:frontier}
-\end{figure}
+
+
+
 
 \subsection{Per-Class Detection Benchmark}
 \label{sec:perclass}
@@ -530,7 +523,8 @@ RayCastED is $O(n)$ with no assembly stage and the smallest footprint
 on the frontier. Edge latency is measured separately in
 Sec.~\ref{sec:deploy}.
 
-\begin{table}[t]
+\clearpage
+\begin{table}[H]
 \centering
 \caption{Compute cost. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
@@ -558,6 +552,17 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 \bottomrule
 \end{tabular*}
 \end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
+\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
+$\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
+circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
+non-held-out protocol). The four RayCastED variants span 0.0033 bPQ while
+a single fold moves a fixed backbone by up to 0.010.}
+\label{fig:frontier}
+\end{figure}
 
 \subsection{Ablation Study}
 
@@ -617,7 +622,7 @@ raw-query IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct
 class, \emph{suppressed} = well-formed but decoded as $\varnothing$,
 \emph{unmatched} = no query reaches IoU $>0.5$.) The margin does not add
 recall; it stops the one-to-one head from letting already-good polygons
-die in the empty column. on a single-fold split
+die in the empty column.
 
 Removing the foreground map from the cross-attention levels costs
 $-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
