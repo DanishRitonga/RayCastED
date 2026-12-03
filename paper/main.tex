@@ -467,6 +467,33 @@ LSP-DETR   & 75.0 & 69.7 & 62.7 & 47.4 & 75.4 \\
 \end{tabular*}
 \end{table}
 
+\begin{table*}[t]
+\centering
+\caption{Per-category detection performance (precision, recall, centroid
+F1) on PanNuke, averaged across the three cross-validation folds, in
+percent. Comparator rows from LSP-DETR's per-category table
+\cite{pekar2026lsp}; HoVer-NeXt does not report per-class P/R. Ours: mean
+over the three rotations. Bold marks the best value per column, underline
+the second best.}
+\label{tab:perclass_prf}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l*{15}{c}}
+\toprule
+ & \multicolumn{3}{c}{Neoplastic} & \multicolumn{3}{c}{Inflammatory} & \multicolumn{3}{c}{Connective} & \multicolumn{3}{c}{Dead} & \multicolumn{3}{c}{Epithelial} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}\cmidrule(lr){14-16}
+Model & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ \\
+\midrule
+HoVer-NeXt \cite{baumann2024hovernext} & -- & -- & 72.0 & -- & -- & 68.1 & -- & -- & \underline{64.6} & -- & -- & \underline{49.2} & -- & -- & 72.8 \\
+CellViT \cite{horst2024cellvit} & 71.8 & 69.3 & 70.5 & 59.3 & 57.4 & 58.3 & 54.5 & 52.5 & 53.5 & 43.0 & 31.6 & 36.3 & 72.4 & 73.2 & 72.8 \\
+LKCell \cite{cui2024lkcell} & 70.3 & 71.7 & 71.0 & 58.2 & 59.9 & 59.0 & 57.3 & 50.2 & 53.5 & 45.3 & 34.5 & 39.1 & 74.0 & \textbf{75.5} & \underline{74.7} \\
+LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \textbf{71.1} & \textbf{68.4} & \textbf{69.7} & \textbf{66.8} & \textbf{59.1} & \textbf{62.7} & \textbf{59.4} & \underline{39.8} & \textbf{47.4} & \underline{77.2} & \underline{73.6} & \textbf{75.4} \\
+\textbf{Ours t12} & \underline{75.0}$_{\pm0.4}$ & \underline{69.5}$_{\pm0.9}$ & \underline{72.2}$_{\pm0.4}$ & \underline{70.2}$_{\pm0.2}$ & \underline{66.6}$_{\pm1.1}$ & \underline{68.3}$_{\pm0.7}$ & \underline{65.2}$_{\pm0.4}$ & 55.9$_{\pm1.0}$ & \underline{60.2}$_{\pm0.6}$ & 55.7$_{\pm5.3}$ & \underline{44.3}$_{\pm8.2}$ & \underline{49.2}$_{\pm6.5}$ & \textbf{78.2}$_{\pm0.5}$ & 69.6$_{\pm1.1}$ & 73.6$_{\pm0.4}$ \\
+\textbf{Ours t8} & 74.8$_{\pm0.7}$ & 69.7$_{\pm1.0}$ & 72.1$_{\pm0.5}$ & 70.5$_{\pm0.3}$ & \underline{66.6}$_{\pm0.5}$ & \underline{68.5}$_{\pm0.4}$ & 64.6$_{\pm0.2}$ & \underline{56.8}$_{\pm0.8}$ & \underline{60.4}$_{\pm0.4}$ & \underline{56.1}$_{\pm3.4}$ & \textbf{46.7}$_{\pm5.5}$ & \textbf{50.9}$_{\pm4.6}$ & \underline{78.1}$_{\pm0.5}$ & 70.1$_{\pm1.0}$ & 73.9$_{\pm0.6}$ \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
 % mPQ columns tinted blue, bPQ columns tinted orange
 \definecolor{mpqbg}{RGB}{235,241,250}
 \definecolor{bpqbg}{RGB}{252,240,233}
@@ -533,7 +560,9 @@ ground-truth nuclei. Outlines are colored by nucleus class.}
 \end{figure*}
 
 Table~\ref{tab:perclass} reports per-category PQ and centroid-detection
-F1, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.
+F1, Table~\ref{tab:perclass_prf} reports the full per-category precision,
+recall, and F1, and Fig.~\ref{fig:tissue} shows qualitative per-tissue
+results.
 Despite
 the aggregate bPQ gap, the per-class centroid-F1 profile is
 competitive: Dead F1 0.492 matches HoVer-NeXt and exceeds LSP-DETR (0.474),
