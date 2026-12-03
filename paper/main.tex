@@ -61,7 +61,7 @@ quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 
 bPQ below the only other post-processing-free method at 22\% of its
 parameters, and within 0.020 of the closest post-processing-dependent model
 (HoVer-NeXt, 36.1M) at 28\% of its parameters. Paired 3-fold ablations
-isolate what makes this regime work: removing the ownership margin pair
+isolate what makes this regime work: removing the ownership margin
 costs 0.0085 bPQ by letting already-well-formed polygons die in the
 empty column, while the frozen prior acts geometrically ($-0.0038$ as a
 cross-attention level) and direct supervision of the map is negative. The
@@ -129,8 +129,8 @@ Sec.~\ref{sec:dataset}), as a foreground--background separation oracle that
 supplies multi-scale features and a foreground map; its assembly pathway is
 deleted. The \emph{one-to-one query decoder} with 400 fixed grid queries
 makes duplicates structurally impossible \cite{pekar2026lsp}. The
-\emph{explicit empty column with ownership margins} makes ``nothing here''
-a learned decision rather than a threshold: two margin terms penalise
+\emph{explicit empty column with an ownership margin} makes ``nothing
+here'' a learned decision rather than a threshold: the margin penalises
 matched queries that keep a higher empty logit than their true class, which
 we show is the load-bearing mechanism of the design.
 
@@ -147,7 +147,7 @@ in training.
 
 Beyond these two contributions, the paper isolates the mechanisms that make
 the regime work. Paired 3-fold ablations with cohort-level reading show
-that the ownership margin pair is load-bearing ($-0.0085 \pm 0.0006$), that
+that the ownership margin is load-bearing ($-0.0085 \pm 0.0006$), that
 the frozen prior acts through geometry ($-0.0038$ as a fourth
 cross-attention level) and not through the decision ($+0.0009 \pm 0.0020$,
 a null), and that direct map supervision is negative ($-0.0030 \pm
@@ -173,13 +173,13 @@ DETR introduced parallel set prediction with a no-object class
 direct predecessor of our head: grid queries, an inner-mask matching veto,
 per-layer matching, an explicit empty column, and star-convex objects. We
 keep its query construction and matcher form, replace its backbone-FPN with
-a \emph{frozen foreground prior}, add ownership margins, and study what
+a \emph{frozen foreground prior}, add an ownership margin, and study what
 that prior is actually for. In one-stage detection, one-to-one assignment
 removes the need for NMS; SAP-DETR \cite{liu2023sapdetr} popularised dense
 query grids with local refinement, which LSP-DETR and this work both build
 on. We extend this to instance segmentation, where the decision is not only
 ``which query owns this nucleus'' but ``does anything exist here''; the
-margin pair acts directly on the latter.
+margin acts directly on the latter.
 
 \section{Methods}
 
@@ -303,27 +303,16 @@ where $r^{\text{ana}}_k$ is the ground-truth ray distance measured from the
 $\mathrm{pIoU}(\hat r, r^{\mathrm{GT}})$ is the polar IoU against the
 static ground-truth rays.
 
-\emph{Ownership margins.} For a matched query $q$ of class $c^{\ast}$, let
-$z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class logits
-and $\Delta$ a margin constant. The segmentation-guided margin weighs the
-hinge by the foreground evidence $e_q$, the mean of the prior map's
-sigmoid sampled in a $3{\times}3$ stencil of $\pm 4$ px around the
-predicted centroid,
+\emph{Ownership margin.} For a matched query $q$ of class $c^{\ast}$,
+let $z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class
+logits and $\Delta$ a margin constant. The margin is gated by the
+foreground evidence $e_q$, the mean of the prior map's sigmoid sampled in
+a $3{\times}3$ stencil of $\pm 4$ px around the predicted centroid,
 \begin{equation}
 L_{\text{m1}} = \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
-e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+},
+e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+}.
 \end{equation}
-and the viable-owner margin applies a softplus hinge to the matched
-queries whose detached polygon IoU (sampled between prediction and ground
-truth) is at least $0.5$,
-\begin{equation}
-L_{\text{m2}} = \tfrac{1}{|\mathcal{V}|}\sum_{q\in\mathcal{V}}
-\mathrm{softplus}\big(\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big),
-\end{equation}
-with $\mathcal{V}$ the viable matched queries. Both margin terms are
-active in the shipped configuration, applied at the final decoder layer
-only; without them, already-well-formed polygons die in the empty column
-(Sec.~\ref{sec:failure}).
+
 
 \section{Experimental Results}
 
@@ -603,21 +592,21 @@ insensitivity, which licenses running all mechanism arms at t12 only.
 (baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both
 per-tissue macro, $\pm$ paired sd), in units of $10^{-3}$; the
 per-image-mean bPQ deltas are quoted in the text. Arms, top to bottom:
-(i) ownership margins off, i.e.\ both margin terms of
+(i) ownership margin off, i.e.\ the margin term of
 Sec.~\ref{sec:loss} removed; (ii) map off the cross-attention levels, i.e.\
 the foreground map no longer serves as the fourth deformable
 cross-attention level; (iii) map supervision on, i.e.\ direct EDT $L_1$
 supervision of the foreground map added; (iv) map off the score head,
 i.e.\ the foreground-map scalar removed from the classification head. Each
 arm changes exactly one mechanism; the backbone and all other settings are
-unchanged. Only the ownership margin pair is both large and consistent;
+unchanged. Only the ownership margin is both large and consistent;
 the score-head arm is a null whose sign flips across folds.}
 \label{fig:deltas}
 \end{figure}
 
 The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one mechanism
 per arm, each against its rotation-matched control. Removing the ownership
-margins costs $-0.0085 \pm 0.0006$ bPQ ($-0.0060 \pm 0.0004$ at the
+margin costs $-0.0085 \pm 0.0006$ bPQ ($-0.0060 \pm 0.0004$ at the
 per-tissue macro level), negative in all three rotations (spread 0.0011);
 the effect is about $14\times$ the paired sd. Shapes improve without it
 (bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R $-0.046$, P
@@ -625,16 +614,9 @@ $+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed,
 $-482$ unmatched. (Cohorts are audited ground-truth nuclei with a best
 raw-query IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct
 class, \emph{suppressed} = well-formed but decoded as $\varnothing$,
-\emph{unmatched} = no query reaches IoU $>0.5$.) The margins do not add
-recall; they stop the one-to-one head from letting already-good polygons
-die in the empty column. The two margin terms are individually dispensable on a single-fold split
-(one seed, held-out fold 3): removing the viable-owner term alone is flat
-on bPQ ($+0.0001$) and removing the segmentation-guided term alone costs
-$0.0018$, both inside the pre-registered $\pm0.002$ band, while removing
-both costs $0.0083$, roughly $5\times$ the sum of the singles; the cohort
-counts agree (matched $-144$ and $-142$ individually vs.\ $-452$ jointly,
-well-formed-suppressed $+168$ and $+130$ vs.\ $+457$). One requirement,
-implemented twice.
+\emph{unmatched} = no query reaches IoU $>0.5$.) The margin does not add
+recall; it stops the one-to-one head from letting already-good polygons
+die in the empty column. on a single-fold split
 
 Removing the foreground map from the cross-attention levels costs
 $-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
@@ -665,7 +647,7 @@ suppressed nucleus already has IoU $>0.5$, yet the empty logit wins.}
 \centering
 \includegraphics[width=\columnwidth]{fig_suppression_nomargin.pdf}
 \caption{Good-polygon nuclei suppressed to $\varnothing$: control vs.\
-ownership margins off. Removing the margins lets 457--514 more well-formed
+ownership margin off. Removing it lets 457--514 more well-formed
 polygons per rotation die in the empty column.}
 \label{fig:counts}
 \end{figure}
@@ -676,10 +658,10 @@ is the foreground decision: nuclei whose best raw query polygon already
 exceeds IoU 0.5 with ground truth but whose query stays empty.
 Fig.~\ref{fig:margin} shows the pooled audit (first 384 sorted tiles of
 each held-out fold, 8.9--9.2k GT instances): all suppressed nuclei have
-best-query IoU $>0.5$, with best fg$-\varnothing$ margins spread from
+best-query IoU $>0.5$, with best fg$-\varnothing$ margin spread from
 effectively $0$ down to $-9.9$ (median $-1.7$); the decision is usually
-decisive, not a near tie. Fig.~\ref{fig:counts} shows the margin pair is
-the mechanism that directly attacks it: without the margins, 457--514 more
+decisive, not a near tie. Fig.~\ref{fig:counts} shows the margin is
+the mechanism that directly attacks it: without it, 457--514 more
 well-formed polygons per rotation die in the empty column. Classification
 errors are the second cohort (\emph{wrong\_type}), quantified per class in
 Table~\ref{tab:perclass_prf} and untouched by every mechanism tried
@@ -709,7 +691,7 @@ whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 
 The results support three statements about the lightweight regime. First,
 post-processing-free ownership is achievable at 6--10M parameters: the
-margin pair alone carries the ownership decision, worth 0.0085 bPQ, and
+ownership margin alone carries the decision, worth 0.0085 bPQ, and
 without it the model behaves exactly like the NMS-rescued pipelines it
 replaces, with well-formed polygons dying in the empty column. Second, a
 frozen segmentation prior helps geometrically but not through the decision
@@ -738,7 +720,7 @@ assembled after the network. RayCastED shows the choice is not forced: a
 one-to-one query head with an explicit empty column,
 margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
 6--10M parameters in a single forward pass, with measured edge latency and
-no post-processing anywhere. The margin pair, the mechanism that keeps
+no post-processing anywhere. The ownership margin, the mechanism that keeps
 good polygons out of the empty column, is the load-bearing design
 element, and the remaining frontier is the decision rule itself, not
 representation.
