@@ -247,7 +247,7 @@ position and radius) are supervised auxiliarily.}
 \label{fig:arch}
 \end{figure*}
 
-\subsection{Loss and Matching}
+\subsection{Bipartite Matching}
 
 Matching is Hungarian, per image, class-aware, in LSP-DETR's cost form:
 \begin{equation}
@@ -261,19 +261,29 @@ where $\hat r$ and $r$ are the predicted and ground-truth radial
 distances, and the radial target is measured from the \emph{predicted}
 centroid. The hard veto (LSP-DETR's inner-mask veto) dominates
 misassignment; the empty column does not participate in matching, and there
-is no IoU term in the cost. The loss combines focal over the $nc{+}1$
-logits ($nc{=}5$ real classes plus $\varnothing$) with empty weight 2.0
-\cite{lin2017focal}, Huber centroid ($\delta{=}0.05$, weight 500),
-log-space ray $L_1$ against analytical rays recomputed from the detached
-predicted centroid (weight 14), the polar IoU between predicted and
-ground-truth rays ($-\log$ pIoU, weight 3.0) \cite{xie2020polarmask},
-per-layer matching (the Hungarian assignment and losses are applied at
-every decoder layer through per-layer auxiliary heads: class head $W_c$,
-position and radius MLPs), and the \emph{ownership margin pair} (both
-weight 0.5, final layer): a matched query with local foreground evidence,
-or with detached polygon IoU $\geq 0.5$, is penalised for keeping a higher
-empty logit than its true class: the margin between the maximum real-class
-logit and the empty-column logit (the \emph{fg$-\varnothing$} margin).
+is no IoU term in the cost. Matching and the losses are applied at every
+decoder layer through per-layer auxiliary heads (class head $W_c$, position
+and radius MLPs), so each layer is supervised.
+
+\subsection{Loss Function}
+
+The regression and classification losses follow the RayCast representation.
+The loss combines focal over the $nc{+}1$ logits ($nc{=}5$ real classes
+plus $\varnothing$) with empty weight 2.0 \cite{lin2017focal}, Huber
+centroid ($\delta{=}0.05$, weight 500), log-space ray $L_1$ against
+analytical rays recomputed from the detached predicted centroid (weight
+14), and the polar IoU between predicted and ground-truth rays ($-\log$
+pIoU, weight 3.0) \cite{xie2020polarmask}.
+
+The \emph{ownership margin mechanism} makes the empty column a learned
+decision rather than a threshold. Two margin terms (both weight 0.5, final
+layer) penalise a matched query for keeping a higher empty logit than its
+true class: the margin between the maximum real-class logit and the
+empty-column logit (the \emph{fg$-\varnothing$} margin). The first term is
+gated on local foreground evidence from the prior's map at the predicted
+centroid; the second on matched queries whose detached polygon IoU is
+$\geq 0.5$. Without them, already-well-formed polygons die in the empty
+column (Sec.~\ref{sec:failure}).
 
 \section{Experimental Results}
 
@@ -310,15 +320,18 @@ radius, computed globally over all tiles.
 % mPQ columns tinted blue, bPQ columns tinted orange
 \definecolor{mpqbg}{RGB}{235,241,250}
 \definecolor{bpqbg}{RGB}{252,240,233}
+% mPQ columns tinted blue, bPQ columns tinted orange
+\definecolor{mpqbg}{RGB}{235,241,250}
+\definecolor{bpqbg}{RGB}{252,240,233}
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
 (held-out folds), in percent: mPQ (blue columns) and bPQ (orange columns)
 per method. Comparator columns from LSP-DETR's per-tissue table
-\cite{pekar2026lsp}; RayCastED: mean $\pm$ sd over the three rotations
-(t12 baseline). The Avg.\ row is the mean over the 19 tissues (per-tissue
-macro); the per-image-mean bPQ/mPQ appear in the text
-(0.6362/0.4590 for RayCastED).}
+\cite{pekar2026lsp}; RayCastED: mean over the three rotations (t12
+baseline). The Avg.\ and Std.\ rows are the mean and the across-tissue
+standard deviation over the 19 tissues (per-tissue macro); the
+per-image-mean bPQ/mPQ appear in the text (0.6362/0.4590 for RayCastED).}
 \label{tab:tissue}
 \scriptsize
 \setlength{\tabcolsep}{1.4pt}
@@ -335,27 +348,28 @@ Tissue &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} \\
 \midrule
-Adrenal & 49.4 & 70.4 & 48.7 & 69.7 & 49.4 & 70.7 & 51.3 & 70.9 & 50.8 & 71.3 & 47.1 & 70.9 & 47.2 $\pm$ 0.9 & 68.1 $\pm$ 1.3 \\
-Bile Duct & 46.8 & 66.8 & 46.5 & 66.9 & 46.7 & 67.7 & 48.9 & 67.8 & 48.9 & 68.2 & 46.3 & 67.2 & 46.2 $\pm$ 2.1 & 66.1 $\pm$ 1.9 \\
-Bladder & 57.8 & 69.6 & 57.9 & 69.9 & 59.4 & 70.5 & 58.4 & 70.7 & 59.9 & 71.5 & 58.3 & 71.1 & 54.6 $\pm$ 5.3 & 68.8 $\pm$ 1.7 \\
-Breast & 49.5 & 64.3 & 50.6 & 66.7 & 50.9 & 67.5 & 51.8 & 67.5 & 51.4 & 66.9 & 51.4 & 67.6 & 47.9 $\pm$ 0.3 & 64.5 $\pm$ 0.2 \\
-Cervix & 47.5 & 66.7 & 46.3 & 66.9 & 47.9 & 69.1 & 49.8 & 68.7 & 49.9 & 69.6 & 49.3 & 68.8 & 47.7 $\pm$ 2.1 & 66.3 $\pm$ 1.3 \\
-Colon & 42.8 & 57.0 & 42.1 & 57.8 & 43.2 & 59.1 & 44.9 & 59.2 & 45.6 & 59.4 & 44.4 & 59.6 & 40.6 $\pm$ 1.9 & 55.3 $\pm$ 1.1 \\
-Esophagus & 52.7 & 64.7 & 53.3 & 66.6 & 54.5 & 68.0 & 54.5 & 66.8 & 56.1 & 68.3 & 54.3 & 67.7 & 51.2 $\pm$ 1.2 & 63.9 $\pm$ 1.5 \\
-Head\&Neck & 48.5 & 64.3 & 47.7 & 64.3 & 47.1 & 65.2 & 49.1 & 65.4 & 50.0 & 66.1 & 48.4 & 64.8 & 45.9 $\pm$ 4.0 & 63.2 $\pm$ 0.8 \\
-Kidney & 51.7 & 68.3 & 48.8 & 70.0 & 51.9 & 70.7 & 53.7 & 70.9 & 55.8 & 72.0 & 52.4 & 69.9 & 50.5 $\pm$ 0.2 & 69.6 $\pm$ 0.0 \\
-Liver & 50.4 & 71.7 & 51.5 & 72.3 & 51.4 & 73.1 & 52.2 & 73.2 & 53.0 & 73.7 & 49.8 & 72.1 & 47.7 $\pm$ 1.0 & 70.9 $\pm$ 1.3 \\
-Lung & 42.9 & 63.4 & 41.3 & 63.6 & 42.6 & 63.9 & 43.1 & 64.3 & 43.1 & 64.9 & 42.9 & 64.0 & 38.8 $\pm$ 1.3 & 62.1 $\pm$ 0.7 \\
-Ovarian & 48.6 & 61.2 & 52.1 & 66.7 & 53.1 & 68.3 & 53.9 & 67.2 & 54.4 & 67.6 & 51.6 & 67.6 & 48.3 $\pm$ 4.3 & 63.7 $\pm$ 2.3 \\
-Pancreatic & 46.0 & 65.7 & 45.9 & 66.0 & 47.1 & 67.9 & 47.2 & 66.6 & 49.0 & 67.7 & 47.9 & 67.1 & 46.1 $\pm$ 1.5 & 65.0 $\pm$ 0.7 \\
-Prostate & 48.1 & 62.9 & 50.7 & 67.5 & 53.1 & 69.0 & 53.2 & 68.2 & 52.3 & 68.1 & 51.6 & 67.5 & 50.3 $\pm$ 1.2 & 65.9 $\pm$ 1.8 \\
-Skin & 41.4 & 62.3 & 36.1 & 62.9 & 35.7 & 62.1 & 43.4 & 65.7 & 40.8 & 66.0 & 37.7 & 64.1 & 40.5 $\pm$ 3.6 & 62.9 $\pm$ 3.5 \\
-Stomach & 46.1 & 69.6 & 44.8 & 69.4 & 45.8 & 70.7 & 47.1 & 70.2 & 46.6 & 71.5 & 43.7 & 68.7 & 41.8 $\pm$ 1.1 & 68.0 $\pm$ 1.1 \\
-Testis & 49.7 & 68.0 & 49.4 & 68.7 & 49.3 & 70.3 & 51.3 & 69.6 & 53.5 & 69.4 & 48.7 & 68.7 & 46.4 $\pm$ 4.2 & 67.1 $\pm$ 0.8 \\
-Thyroid & 42.2 & 67.7 & 43.0 & 69.6 & 43.9 & 71.6 & 45.2 & 71.5 & 46.6 & 71.5 & 44.8 & 70.3 & 43.8 $\pm$ 2.0 & 66.7 $\pm$ 0.8 \\
-Uterus & 44.6 & 61.9 & 44.8 & 66.0 & 47.9 & 66.2 & 47.4 & 66.3 & 49.0 & 66.6 & 45.9 & 64.8 & 41.6 $\pm$ 4.6 & 61.7 $\pm$ 2.7 \\
+Adrenal & 49.4 & 70.4 & 48.7 & 69.7 & 49.4 & 70.7 & 51.3 & 70.9 & 50.8 & 71.3 & 47.1 & 70.9 & 47.2 & 68.1 \\
+Bile Duct & 46.8 & 66.8 & 46.5 & 66.9 & 46.7 & 67.7 & 48.9 & 67.8 & 48.9 & 68.2 & 46.3 & 67.2 & 46.2 & 66.1 \\
+Bladder & 57.8 & 69.6 & 57.9 & 69.9 & 59.4 & 70.5 & 58.4 & 70.7 & 59.9 & 71.5 & 58.3 & 71.1 & 54.6 & 68.8 \\
+Breast & 49.5 & 64.3 & 50.6 & 66.7 & 50.9 & 67.5 & 51.8 & 67.5 & 51.4 & 66.9 & 51.4 & 67.6 & 47.9 & 64.5 \\
+Cervix & 47.5 & 66.7 & 46.3 & 66.9 & 47.9 & 69.1 & 49.8 & 68.7 & 49.9 & 69.6 & 49.3 & 68.8 & 47.7 & 66.3 \\
+Colon & 42.8 & 57.0 & 42.1 & 57.8 & 43.2 & 59.1 & 44.9 & 59.2 & 45.6 & 59.4 & 44.4 & 59.6 & 40.6 & 55.3 \\
+Esophagus & 52.7 & 64.7 & 53.3 & 66.6 & 54.5 & 68.0 & 54.5 & 66.8 & 56.1 & 68.3 & 54.3 & 67.7 & 51.2 & 63.9 \\
+Head\&Neck & 48.5 & 64.3 & 47.7 & 64.3 & 47.1 & 65.2 & 49.1 & 65.4 & 50.0 & 66.1 & 48.4 & 64.8 & 45.9 & 63.2 \\
+Kidney & 51.7 & 68.3 & 48.8 & 70.0 & 51.9 & 70.7 & 53.7 & 70.9 & 55.8 & 72.0 & 52.4 & 69.9 & 50.5 & 69.6 \\
+Liver & 50.4 & 71.7 & 51.5 & 72.3 & 51.4 & 73.1 & 52.2 & 73.2 & 53.0 & 73.7 & 49.8 & 72.1 & 47.7 & 70.9 \\
+Lung & 42.9 & 63.4 & 41.3 & 63.6 & 42.6 & 63.9 & 43.1 & 64.3 & 43.1 & 64.9 & 42.9 & 64.0 & 38.8 & 62.1 \\
+Ovarian & 48.6 & 61.2 & 52.1 & 66.7 & 53.1 & 68.3 & 53.9 & 67.2 & 54.4 & 67.6 & 51.6 & 67.6 & 48.3 & 63.7 \\
+Pancreatic & 46.0 & 65.7 & 45.9 & 66.0 & 47.1 & 67.9 & 47.2 & 66.6 & 49.0 & 67.7 & 47.9 & 67.1 & 46.1 & 65.0 \\
+Prostate & 48.1 & 62.9 & 50.7 & 67.5 & 53.1 & 69.0 & 53.2 & 68.2 & 52.3 & 68.1 & 51.6 & 67.5 & 50.3 & 65.9 \\
+Skin & 41.4 & 62.3 & 36.1 & 62.9 & 35.7 & 62.1 & 43.4 & 65.7 & 40.8 & 66.0 & 37.7 & 64.1 & 40.5 & 62.9 \\
+Stomach & 46.1 & 69.6 & 44.8 & 69.4 & 45.8 & 70.7 & 47.1 & 70.2 & 46.6 & 71.5 & 43.7 & 68.7 & 41.8 & 68.0 \\
+Testis & 49.7 & 68.0 & 49.4 & 68.7 & 49.3 & 70.3 & 51.3 & 69.6 & 53.5 & 69.4 & 48.7 & 68.7 & 46.4 & 67.1 \\
+Thyroid & 42.2 & 67.7 & 43.0 & 69.6 & 43.9 & 71.6 & 45.2 & 71.5 & 46.6 & 71.5 & 44.8 & 70.3 & 43.8 & 66.7 \\
+Uterus & 44.6 & 61.9 & 44.8 & 66.0 & 47.9 & 66.2 & 47.4 & 66.3 & 49.0 & 66.6 & 45.9 & 64.8 & 41.6 & 61.7 \\
 \midrule
-Avg. & 47.7 & 65.6 & 47.4 & 66.9 & 48.5 & 68.0 & 49.8 & 67.9 & 50.3 & 68.4 & 48.2 & 67.5 & 46.2 $\pm$ 1.2 & 65.3 $\pm$ 0.6 \\
+Avg. & 47.7 & 65.6 & 47.4 & 66.9 & 48.5 & 68.0 & 49.8 & 67.9 & 50.4 & 68.4 & 48.2 & 67.5 & 46.2 & 65.3 \\
+Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4.1 & 3.5 \\
 \bottomrule
 \end{tabular*}
 \end{table*}
