@@ -685,15 +685,40 @@ The exported ONNX graph contains only the raw decoder outputs
 ($\texttt{dec\_polygons}(B,400,66)$, $\texttt{dec\_logits}(B,400,6)$); the
 decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap
-resolution. On a Jetson Orin Nano 8GB (TensorRT FP16, batch 8), the t8 and
-t12 variants run at 20.0--23.2 ms/image network-only across the three
-rotations: the t8 at 20.0--20.4 ms/image ($49.1$--$49.9$~img/s) and the t12
-at 23.0--23.2 ms/image ($43.2$--$43.6$~img/s), each rotation within
-$0.5$~ms of its batch mean at p95 and using about $2.5$~GB of device
-memory. For scale: the comparators' published
+resolution. Table~\ref{tab:deploy} compares the two execution backends
+we measured on a Jetson Orin Nano 8GB (batch 8, network-only; mean over
+the three rotations, across-rotation range in parentheses). ONNX Runtime
+CPU execution is unusable at the edge: 341--467 ms/image (2--3~img/s),
+with a p95 tail that deviates from the mean by up to 25 ms/image. TensorRT
+FP16 runs the same graphs at 20.2 ms/image for t8 and 23.0 ms/image for
+t12 --- a $16.9\times$ and $20.3\times$ speedup over ONNX Runtime CPU ---
+at $49.6$ and $43.4$~img/s, with p95 within $0.1$~ms/image of the mean and
+about $2.5$~GB of device memory. For scale: the comparators' published
 whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 21.2 s/mm$^2$ (CPP-Net), with post-processing included where reported
 \cite{pekar2026lsp}; ours has no post-processing to include.
+
+\begin{table}[H]
+\centering
+\caption{Edge deployment on Jetson Orin Nano 8GB: batch 8, network-only,
+mean over the three rotations with the across-rotation range in
+parentheses. ORT-CPU = ONNX Runtime CPU execution provider; device memory
+is reported for TensorRT only.}
+\label{tab:deploy}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrl}
+\toprule
+Variant & Backend & ms/img & img/s & Device mem \\
+\midrule
+t8  & ORT-CPU  & 340.9 (338.1--343.3) & 2.9 & -- \\
+t8  & TRT FP16 & 20.2 (20.0--20.3)    & 49.6 & 2486--2586 MB \\
+\midrule
+t12 & ORT-CPU  & 467.4 (465.7--470.6) & 2.1 & -- \\
+t12 & TRT FP16 & 23.0 (23.0--23.2)    & 43.4 & 2470--2526 MB \\
+\bottomrule
+\end{tabular*}
+\end{table}
 
 \section{Discussion}
 
@@ -719,7 +744,7 @@ licensed by backbone insensitivity. Classification errors are untouched by
 every mechanism tried, and Table~\ref{tab:perclass} quantifies them.
 Cohort audits cover the first 384 sorted tiles per fold (deterministic
 prefix), not the full fold. The deployment numbers are latency-only until
-the six runs are re-verified through the evaluation chain.
+the deployed engines are re-verified through the evaluation chain.
 
 \section{Conclusion}
 In the lightweight regime, nuclei segmentation has so far forced a
