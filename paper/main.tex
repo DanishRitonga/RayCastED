@@ -134,27 +134,27 @@ a learned decision rather than a threshold: two margin terms penalise
 matched queries that keep a higher empty logit than their true class, which
 we show is the load-bearing mechanism of the design.
 
-The contributions are:
-\begin{enumerate}
-\item A lightweight, fully end-to-end alternative at the frontier:
-10.03M parameters / 24.97 GFLOPs $\rightarrow$ $0.6362 \pm 0.0047$ bPQ
-(0.6340 at 6.20M) on PanNuke 3-fold CV under LSP-DETR's protocol; 0.039 bPQ
-below the only other post-processing-free method at 22\% of its parameters,
-within 0.020 of the closest post-processing-dependent model, at 28\% of
-that model's parameters.
-\item Edge measurement: 21.8--24.7 ms/image (TensorRT FP16, batch 8,
-Jetson Orin Nano 8GB); the ONNX graph contains only raw decoder outputs, so
-the no-assembly claim holds in deployment, not just in training.
-\item Mechanism isolation: paired 3-fold ablations with cohort-level
-reading: the ownership margin pair is load-bearing ($-0.0085 \pm 0.0006$);
+RayCastED's first contribution is a lightweight, fully end-to-end
+alternative at the frontier: 10.03M parameters and 24.97 GFLOPs deliver
+$0.6362 \pm 0.0047$ bPQ (0.6340 at 6.20M) on PanNuke 3-fold CV under
+LSP-DETR's protocol, 0.039 bPQ below the only other post-processing-free
+method at 22\% of its parameters, and within 0.020 of the closest
+post-processing-dependent model, at 28\% of that model's parameters. The
+second contribution is the edge measurement: 21.8--24.7 ms/image (TensorRT
+FP16, batch 8, Jetson Orin Nano 8GB), with an ONNX graph that contains only
+raw decoder outputs, so the no-assembly claim holds in deployment, not just
+in training.
+
+Beyond these two contributions, the paper isolates the mechanisms that make
+the regime work. Paired 3-fold ablations with cohort-level reading show
+that the ownership margin pair is load-bearing ($-0.0085 \pm 0.0006$), that
 the frozen prior acts through geometry ($-0.0038$ as a fourth
-cross-attention level), not through the decision ($+0.0009 \pm 0.0020$, a
-null); direct map supervision is negative ($-0.0030 \pm 0.0003$).
-\item Residual-gap diagnosis: polygon quality is saturated (bSQ flat
-0.8014--0.8089 across 12 runs); the gap to LSP-DETR lives in the foreground
-decision, quantified per class in Sec.~\ref{sec:perclass} and
-Sec.~\ref{sec:failure}.
-\end{enumerate}
+cross-attention level) and not through the decision ($+0.0009 \pm 0.0020$,
+a null), and that direct map supervision is negative ($-0.0030 \pm
+0.0003$). The paper also diagnoses the residual gap: polygon quality is
+saturated (bSQ flat 0.8014--0.8089 across 12 runs), so the gap to LSP-DETR
+lives in the foreground decision, quantified per class in
+Sec.~\ref{sec:perclass} and Sec.~\ref{sec:failure}.
 
 \section{Related Works}
 
