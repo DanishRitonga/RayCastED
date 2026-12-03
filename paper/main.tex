@@ -375,6 +375,7 @@ Tissue &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
 \textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} \\
 \midrule
 Adrenal & 49.4 & 70.4 & 48.7 & 69.7 & 49.4 & 70.7 & 51.3 & 70.9 & 50.8 & 71.3 & 47.1 & 70.9 & 47.2 & 68.1 & 45.8 & 67.3 \\
@@ -471,7 +472,7 @@ LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \
 \centering
 \caption{Per-category PQ, 3-fold PanNuke, in percent ($\times100$ of the
 fractions used elsewhere). Comparator columns from \cite{pekar2026lsp};
-RayCastED t12: mean $\pm$ sd over rotations. Centroid F1 appears per category in
+RayCastED rows: mean $\pm$ sd over rotations. Centroid F1 appears per category in
 Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
 \scriptsize
@@ -485,6 +486,7 @@ CellViT    & 58.1 & 41.7 & 42.3 & 14.9 & 58.3 \\
 LKCell     & 58.4 & 43.7 & 42.5 & 15.5 & 58.5 \\
 LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
 \textbf{RayCastED t12} & \textbf{53.3}$_{\pm0.9}$ & \textbf{40.0}$_{\pm1.1}$ & \textbf{38.8}$_{\pm0.2}$ & \textbf{12.8}$_{\pm5.0}$ & \textbf{52.1}$_{\pm1.2}$ \\
+\textbf{RayCastED t8}  & \textbf{53.0}$_{\pm1.1}$ & \textbf{40.0}$_{\pm1.0}$ & \textbf{38.5}$_{\pm0.3}$ & \textbf{15.6}$_{\pm3.5}$ & \textbf{51.6}$_{\pm0.7}$ \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -678,8 +680,8 @@ The exported ONNX graph contains only the raw decoder outputs
 decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap
 resolution. Table~\ref{tab:deploy} compares the two execution backends
-we measured on a Jetson Orin Nano 8GB (batch 8, network-only; mean over
-the three rotations, across-rotation range in parentheses). ONNX Runtime
+we measured on a Jetson Orin Nano 8GB (batch 8, network-only; mean
+$\pm$ sd over the three rotations). ONNX Runtime
 CPU execution is unusable at the edge: 341--467 ms/image (2--3~img/s),
 with a p95 tail that deviates from the mean by up to 25 ms/image. TensorRT
 FP16 runs the same graphs at 20.2 ms/image for t8 and 23.0 ms/image for
@@ -693,21 +695,21 @@ whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 \begin{table}[H]
 \centering
 \caption{Edge deployment on Jetson Orin Nano 8GB: batch 8, network-only,
-mean over the three rotations with the across-rotation range in
-parentheses. ORT-CPU = ONNX Runtime CPU execution provider; device memory
+mean $\pm$ sd over the three rotations. ORT-CPU = ONNX Runtime CPU
+execution provider; device memory
 is reported for TensorRT only.}
 \label{tab:deploy}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrl}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrl}
 \toprule
-Variant & Backend & ms/img & img/s & Device mem \\
+Variant & Backend & ms/img & Device mem \\
 \midrule
-RayCastED t8  & ORT-CPU  & 340.9 (338.1--343.3) & 2.9 & -- \\
-RayCastED t8  & TRT FP16 & 20.2 (20.0--20.3)    & 49.6 & 2486--2586 MB \\
+RayCastED t8  & ORT-CPU  & $340.9 \pm 2.6$ & -- \\
+RayCastED t8  & TRT FP16 & $20.2 \pm 0.2$ & 2486--2586 MB \\
 \midrule
-RayCastED t12 & ORT-CPU  & 467.4 (465.7--470.6) & 2.1 & -- \\
-RayCastED t12 & TRT FP16 & 23.0 (23.0--23.2)    & 43.4 & 2470--2526 MB \\
+RayCastED t12 & ORT-CPU  & $467.4 \pm 2.8$ & -- \\
+RayCastED t12 & TRT FP16 & $23.0 \pm 0.1$ & 2470--2526 MB \\
 \bottomrule
 \end{tabular*}
 \end{table}
