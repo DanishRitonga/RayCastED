@@ -658,9 +658,13 @@ arm is evaluated on the same three held-out folds as its control.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_suppression_margin.pdf}
-\caption{Suppressed nuclei pooled over the three t12 controls: best
-raw-query polygon IoU vs.\ best fg$-\varnothing$ logit margin. Every
-suppressed nucleus already has IoU $>0.5$, yet the empty logit wins.}
+\caption{Suppressed nuclei pooled over the three t12 controls (first 384
+sorted tiles each). Each point is one ground-truth nucleus whose query
+decoded as $\varnothing$. Abscissa: IoU of its best raw query polygon
+against ground truth (dotted line: the 0.5 matching threshold). Ordinate:
+decision margin, the best real-class logit minus the empty logit (dashed
+line: zero, the decode boundary). Every point is a well-formed polygon
+that lost the decision, mostly far from a near tie (median $-1.7$).}
 \label{fig:margin}
 \end{figure}
 
@@ -677,11 +681,24 @@ Across all 12 runs (4 backbones $\times$ 3 rotations), bSQ is flat
 (0.8014--0.8089): polygon shape is not the bottleneck. The dominant failure
 is the foreground decision: nuclei whose best raw query polygon already
 exceeds IoU 0.5 with ground truth but whose query stays empty.
-Fig.~\ref{fig:margin} shows the pooled audit (first 384 sorted tiles of
-each held-out fold, 8.9--9.2k GT instances): all suppressed nuclei have
-best-query IoU $>0.5$, with best fg$-\varnothing$ margin spread from
-effectively $0$ down to $-9.9$ (median $-1.7$); the decision is usually
-decisive, not a near tie. Fig.~\ref{fig:counts} shows the margin is
+For each such nucleus we measured the \emph{decision margin}, the logit
+difference $\ell_{c^\ast} - \ell_{\varnothing}$ of its best raw query (a
+query is kept only when this margin is positive), to ask whether
+suppression is a near tie -- recoverable by calibration or a more
+permissive decode threshold -- or a decisive preference. The pooled audit
+covers the first 384 sorted tiles of each held-out fold (8.9--9.2k GT
+instances); Fig.~\ref{fig:margin} plots every suppressed nucleus with the
+polygon's IoU on the abscissa and the margin on the ordinate, so each point
+is by construction a well-formed polygon (right of the dotted 0.5
+threshold) that lost the decision (below zero). Two readings matter.
+First, the loss is not a near tie: margins spread far from zero, median
+$-1.7$ and reaching $-9.9$, so a decode-time rescue would need a threshold
+permissive enough to admit empty-preferring queries for contested nuclei
+across the tile. Second, the margin does not track polygon quality: even
+polygons at IoU $>0.8$ keep empty logits well above their class logits.
+The failure is the trained decision, not the polygon and not a threshold,
+so the design answer is to train that decision directly -- the ownership
+margin of Sec.~\ref{sec:loss}. Fig.~\ref{fig:counts} shows the margin is
 the mechanism that directly attacks it: without it, 457--514 more
 well-formed polygons per rotation die in the empty column. Classification
 errors are the second cohort (\emph{wrong\_type}), quantified per class in
