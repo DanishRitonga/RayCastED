@@ -237,9 +237,9 @@ fusion concatenations \emph{before} upsampling, restoring native strides:
 the $b_3/b_4/b_5$ feature levels at strides 8/16/32, at the decoder's
 hidden width of 192. The foreground map serves as a fourth deformable
 cross-attention level, and as the foreground-map scalar in the
-classification head. The oracle is frozen for
-the first 50 epochs, then thawed except its prediction head, so the map
-keeps its pretrained semantics. Each rotation uses the oracle trained on
+classification head. The prior starts frozen and is later unfrozen except for its prediction
+head, so the map keeps the pretrained foreground semantics while its
+features adapt to the detector. Each rotation uses the oracle trained on
 its own train fold; the binding is recorded in the checkpoint and
 re-checked at load time.
 
@@ -410,11 +410,24 @@ PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19
 tissues, 5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
 (cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
 \rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
-each with its own oracle trained on that rotation's training fold. All runs
-use an identical schedule (332 epochs at batch 16). We report final
-checkpoints (\texttt{last.pt}): a paired \texttt{best.pt} sweep over the 12
-runs was 0.0014 bPQ worse on average (better in 2 of 12); checkpoint
-selection on a plateau is noise.
+each with its own prior trained on that rotation's training fold. All runs
+use the same training procedure. Tiles are $256\times256$ px at
+0.25~\textmu m/px and are trained in batches of 16 in single precision.
+Training has two stages. The prior is first trained as a segmentation
+network on the rotation's training fold. The detector is then trained on
+the same fold with the frozen prior supplying features and the foreground
+map; partway through, the prior is unfrozen except for its prediction head
+(Sec.~\ref{sec:arch}), so its map keeps the pretrained foreground semantics
+while its features adapt to the detector. We optimize with MuSGD at a base
+learning rate of 0.01 under a cosine schedule, with the backbone at
+$0.1\times$ the base rate. Augmentation is polygon-safe: stain jitter in HSV
+space, mild Gaussian blur, random scaling between $0.7\times$ and
+$1.3\times$, and translation by up to 10\% of the tile. The loss gains are
+2.0 for classification, 500 for the centroid Huber term, 14 for the
+log-ray term, 3.0 for polar IoU, and 2.0 for the empty column, with 0.5 on
+the ownership margin. We report final checkpoints (\texttt{last.pt}): a
+paired \texttt{best.pt} sweep over the 12 runs was 0.0014 bPQ worse on
+average (better in 2 of 12); checkpoint selection on a plateau is noise.
 
 \subsection{Evaluation Metrics}
 
