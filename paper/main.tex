@@ -267,7 +267,8 @@ the supervision.
 \subsection{Loss Function}
 \label{sec:loss}
 
-Every decoder layer is supervised, not only the last one. Each layer
+Every decoder layer is supervised, not only the last one -- the
+auxiliary-loss scheme introduced by DETR \cite{carion2020detr}. Each layer
 $\ell \in \{1,\ldots,N\}$ ($N{=}5$) emits its own polygons and logits through
 per-layer heads and receives its own Hungarian assignment
 $\mathcal{M}_\ell$, computed independently per layer
