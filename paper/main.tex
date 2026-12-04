@@ -63,7 +63,7 @@ distances) with an explicit empty (no-object) column $\varnothing$. A query
 is kept only when a real class beats the empty logit: no confidence
 threshold, no NMS, no clustering, no deduplication. On PanNuke under LSP-DETR's 3-fold
 cross-validation protocol, RayCastED reaches $0.6362 \pm 0.0047$ binary panoptic
-quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M: 0.039
+quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M. That is 0.039
 bPQ below the only other post-processing-free method at 22\% of its
 parameters, and within 0.020 of the closest post-processing-dependent model
 (HoVer-NeXt, 36.1M) at 28\% of its parameters. Paired 3-fold ablations
@@ -123,9 +123,9 @@ split, and merge artifacts originate. On an edge device it also runs on the
 CPU the network just vacated. The published whole-slide-image (WSI) timings
 range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
 \cite{pekar2026lsp}, a $15\times$ spread across models of nearly identical
-network cost that is consistent with assembly-chain cost. Every existing
-sub-45M model on the PanNuke frontier pays this tax; before this work, the
-only post-processing-free method was 45M.
+network cost that is consistent with assembly-chain cost. On the PanNuke
+frontier, every sub-45M model in our comparison pays this tax; before this
+work, the only post-processing-free method was 45M.
 
 This paper presents RayCastED as an alternative: a lightweight model whose
 detection, ownership, and segmentation decisions are all made inside a
@@ -138,8 +138,7 @@ deleted. The \emph{one-to-one query decoder} with 400 fixed grid queries
 removes the need for a deduplication stage by construction \cite{pekar2026lsp}. The
 \emph{explicit empty column with an ownership margin} makes ``nothing
 here'' a learned decision rather than a threshold: the margin penalizes
-matched queries that keep a higher empty logit than their true class, which
-we show is the load-bearing mechanism of the design.
+matched queries that keep a higher empty logit than their true class.
 
 RayCastED's first contribution is this frontier position at a fraction of
 the cost: 10.03M parameters and 24.97 GFLOPs reach $0.6362 \pm 0.0047$ bPQ
@@ -177,14 +176,14 @@ DETR introduced parallel set prediction with a no-object class
 \cite{carion2020detr}; Deformable DETR and DINO made it trainable at scale
 \cite{zhu2021deformable,zhang2023dino}. LSP-DETR \cite{pekar2026lsp} is the
 direct predecessor of our head: grid queries, an inner-mask matching veto,
-per-layer matching, an explicit empty column, and star-convex objects.
-Transformers have also been applied to nuclei directly, for detection
-\cite{obeid2022nucdetr} and for efficient \mbox{WSI} inference
-\cite{pina2024celldetr}, and energy efficiency is an explicit design goal
-in recent cell segmentation work \cite{horst2026cellvitpp}. We
+per-layer matching, an explicit empty column, and star-convex objects. We
 keep its query construction and matcher form, replace its backbone-FPN with
 a \emph{frozen foreground prior}, add an ownership margin, and study what
-that prior is actually for. In one-stage detection, one-to-one assignment
+that prior is actually for. Transformers have also been applied to nuclei
+directly, for detection \cite{obeid2022nucdetr} and for efficient
+\mbox{WSI} inference \cite{pina2024celldetr}, and energy efficiency has
+become an explicit design goal in cell segmentation
+\cite{horst2026cellvitpp}. In one-stage detection, one-to-one assignment
 removes the need for NMS; SAP-DETR \cite{liu2023sapdetr} popularized dense
 query grids with local refinement, which LSP-DETR and this work both build
 on. We extend this to instance segmentation, where the decision is not only
@@ -232,12 +231,13 @@ A modified NuLite U-Net \cite{ronneberger2015unet,tommasino2026nulite} is
 first trained alone, per rotation, as a foreground--background separation
 oracle on the training fold; its instance-assembly pathway is deleted. The
 detector is a hybrid FastViT backbone \cite{vasu2023fastvit} with a
-deformable query decoder, and it consumes the prior's outputs two ways: depthwise--pointwise (DW-PW) fusion adapters tap the
-raw encoder--decoder fusion concatenations \emph{before} upsampling
-(restoring native strides $\rightarrow$ the $b_3/b_4/b_5$ feature levels,
-strides 8/16/32, at the decoder's hidden width of 192), and the foreground
-map serves as a fourth deformable cross-attention level plus the
-foreground-map scalar in the classification head. The oracle is frozen for
+deformable query decoder, and it consumes the prior's outputs in two ways.
+Depthwise--pointwise (DW-PW) fusion adapters tap the raw encoder--decoder
+fusion concatenations \emph{before} upsampling, restoring native strides:
+the $b_3/b_4/b_5$ feature levels at strides 8/16/32, at the decoder's
+hidden width of 192. The foreground map serves as a fourth deformable
+cross-attention level, and as the foreground-map scalar in the
+classification head. The oracle is frozen for
 the first 50 epochs, then thawed except its prediction head, so the map
 keeps its pretrained semantics. Each rotation uses the oracle trained on
 its own train fold; the binding is recorded in the checkpoint and
@@ -257,7 +257,7 @@ $q \leftarrow q + g\,W_z z$, where $W_z$ is a zero-initialized projection,
 so the module starts as an exact identity and learns to move content only
 where the local evidence supports it. The gate $g$ reads the query content,
 the stencil's mean foreground evidence, and the query's current
-empty-column probability; all three enter detached from the gradient, so
+empty-column probability. All three enter detached from the gradient, so
 the routing signal cannot be improved by manipulating the update it
 routes. Cell confinement
 keeps each centroid inside its grid cell. At inference, a query is kept iff
@@ -339,8 +339,8 @@ static ground-truth rays.
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
-(held-out folds), in percent: mPQ (blue columns) and bPQ (orange columns)
-per method. Comparator columns from LSP-DETR's per-tissue table
+(held-out folds), in percent: mPQ (per-class; blue columns) and bPQ
+(binary; orange columns) per method. Comparator columns from LSP-DETR's per-tissue table
 \cite{pekar2026lsp}; RayCastED t12 and t8: mean over the three
 rotations. The Avg.\ and Std.\ rows are the mean and the across-tissue
 standard deviation over the 19 tissues (macro); the micro bPQ/mPQ appear
@@ -441,7 +441,7 @@ smallest gaps on Bile Duct and Kidney and the largest on Thyroid, Uterus,
 and Ovarian; the deficit is uniform across tissues rather than concentrated
 in a few hard ones. The closest post-processing-dependent model
 (HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
-parameters; NuLite-T, at near-equal parameters (12.05M vs.\ 10.03M, same
+parameters. NuLite-T, at near-equal parameters (12.05M vs.\ 10.03M, same
 FastViT encoder family), reaches 0.670 \emph{with} watershed; under the
 protocol caveat, that is the concrete price of deleting the post-processing
 stage. Fig.~\ref{fig:frontier} places the model on the accuracy/size
@@ -541,7 +541,7 @@ LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
 HoVer-NeXt (0.646) and LSP-DETR (0.627) but leads CellViT/LKCell (0.535);
 Neoplastic (0.722) and Epithelial (0.736) sit within 0.03 of the best.
 Per-category PQ does not follow: the same divergence between detection
-quality and category-level PQ that LSP-DETR reported for itself. Dead is
+quality and category-level PQ that LSP-DETR observed in its own results. Dead is
 fold-noise-dominated (65--97 images per fold contain Dead;
 our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
 PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
@@ -554,18 +554,18 @@ Table~\ref{tab:perclass}).
 
 Table~\ref{tab:compute} separates the two cost axes: the network
 (parameters, FLOPs) and the assembly stage (post-processing, folded into
-the complexity classes). Every comparator requires post-hoc instance
-assembly, and its complexity class includes the assembly stage, while
-RayCastED is $O(n)$ with no assembly stage and the smallest footprint
-on the frontier. Edge latency is measured separately in
+the complexity classes). All comparators except LSP-DETR require post-hoc
+instance assembly, and their complexity classes include it; RayCastED is
+$O(n)$ with no assembly stage, and the smallest footprint on the
+frontier. Edge latency is measured separately in
 Sec.~\ref{sec:deploy}.
 
 \begin{table}[t]
 \centering
 \caption{Compute cost. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); GFLOPs include the frozen oracle forward
-for our variants (7.68--14.99 GFLOPs).}
+polygons or contour samples); GFLOPs include the frozen prior forward for
+the RayCastED variants (7.68--14.99 GFLOPs).}
 \label{tab:compute}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -610,7 +610,8 @@ run at t12 only.
 \begin{table}[t]
 \centering
 \caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
-variance). GFLOPs include the oracle forward. No ranking is claimed.}
+variance). GFLOPs include the frozen prior forward. No ranking is
+claimed.}
 \label{tab:backbone}
 \small
 \setlength{\tabcolsep}{3pt}
@@ -803,8 +804,8 @@ RayCastED t12 & TRT FP16 & $23.0 \pm 0.1$ & 2470--2526 MB \\
 The results support three statements about the lightweight regime. First,
 post-processing-free ownership is achievable at 6--10M parameters: the
 ownership margin alone carries the decision, worth 0.0085 bPQ, and
-without it the model behaves exactly like the NMS-rescued pipelines it
-replaces, with well-formed polygons losing to the empty column. Second, a
+without it the model fails in the same way as the NMS-rescued pipelines
+it replaces, with well-formed polygons losing to the empty column. Second, a
 frozen segmentation prior helps geometrically but not through the decision
 path: the map earns its place as a cross-attention level and is hurt by
 direct supervision, which suggests the prior should remain a frozen
