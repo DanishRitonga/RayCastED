@@ -658,13 +658,15 @@ arm is evaluated on the same three held-out folds as its control.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_suppression_margin.pdf}
-\caption{Suppressed nuclei pooled over the three t12 controls (first 384
-sorted tiles each). Each point is one ground-truth nucleus whose query
-decoded as $\varnothing$. Abscissa: IoU of its best raw query polygon
-against ground truth (dotted line: the 0.5 matching threshold). Ordinate:
-decision margin, the best real-class logit minus the empty logit (dashed
-line: zero, the decode boundary). Every point is a well-formed polygon
-that lost the decision, mostly far from a near tie (median $-1.7$).}
+\caption{Nuclei suppressed to $\varnothing$ by the model, pooled over the
+three t12 controls (first 384 sorted tiles of each held-out fold). Each
+point is one ground-truth nucleus. Horizontal axis: IoU of the best query
+polygon against ground truth; the dotted line marks 0.5, the matching
+threshold, so every plotted nucleus has a polygon that is correct by that
+criterion. Vertical axis: decision margin, the logit of the true class
+minus the logit of the empty column; the dashed line marks zero, the
+decision boundary. Most suppressed nuclei lie far from the boundary
+(median $-1.7$): the empty column does not barely win, it wins clearly.}
 \label{fig:margin}
 \end{figure}
 
@@ -681,35 +683,45 @@ Across all 12 runs (4 backbones $\times$ 3 rotations), bSQ is flat
 (0.8014--0.8089): polygon shape is not the bottleneck. The dominant failure
 is the foreground decision: nuclei whose best raw query polygon already
 exceeds IoU 0.5 with ground truth but whose query stays empty.
-For each such nucleus we measured the \emph{decision margin}, the logit
-difference $\ell_{c^\ast} - \ell_{\varnothing}$ of its best raw query (a
-query is kept only when this margin is positive), to ask whether
-suppression is a near tie -- recoverable by calibration or a more
-permissive decode threshold -- or a decisive preference. The pooled audit
-covers the first 384 sorted tiles of each held-out fold (8.9--9.2k GT
-instances); Fig.~\ref{fig:margin} plots every suppressed nucleus with the
-polygon's IoU on the abscissa and the margin on the ordinate, so each point
-is by construction a well-formed polygon (right of the dotted 0.5
-threshold) that lost the decision (below zero). Two readings matter.
-First, the loss is not a near tie: margins spread far from zero, median
-$-1.7$ and reaching $-9.9$, so a decode-time rescue would need a threshold
-permissive enough to admit empty-preferring queries for contested nuclei
-across the tile. Second, the margin does not track polygon quality: even
-polygons at IoU $>0.8$ keep empty logits well above their class logits.
-The failure is the trained decision, not the polygon and not a threshold,
-so the design answer is to train that decision directly -- the ownership
-margin of Sec.~\ref{sec:loss}. Fig.~\ref{fig:counts} shows the margin is
-the mechanism that directly attacks it: without it, 457--514 more
-well-formed polygons per rotation die in the empty column. Classification
-errors are the second cohort (\emph{wrong\_type}), quantified per class in
-Table~\ref{tab:perclass_prf} and untouched by every mechanism tried
-(Connective 27.2\% of matched nuclei type-wrong, Inflammatory 17.4\%, Dead
-22.5\%, Neoplastic 9.1\%, Epithelial 10.0\%; 3,188 total across the pooled
-audits). The binding constraint is the one-to-one decision rule itself,
-not representation capacity: consistent with this, capacity knobs (decoder
-geometry, 18 configurations, 0.0032 spread, ranking not transferring
-across widths) and matcher-cost variants were all tried without moving the
-frontier.
+Why is a query that has already found its nucleus suppressed? At
+inference, a query is kept only if its argmax over the six columns (five
+nucleus classes and the empty column) is a real class. For each suppressed
+nucleus we therefore take the query that drew its best polygon and record
+the difference between the logit of that nucleus's true class and the
+logit of the empty column. We call this difference the \emph{decision
+margin}: a positive margin would keep the query, and a negative margin
+means the empty column won. The size of the margin separates two
+explanations. If margins clustered near zero, suppression would be an
+uncertain decision that better calibration or a more permissive decode
+cutoff could recover. If margins are large and negative, the model has
+confidently preferred ``nothing here'' although its polygon is correct.
+
+The pooled audit covers the first 384 sorted tiles of each held-out fold
+(8.9--9.2k ground-truth nuclei). Fig.~\ref{fig:margin} plots every
+suppressed nucleus: polygon IoU on the horizontal axis, decision margin on
+the vertical axis. The dotted line at 0.5 is the IoU at which a polygon
+counts as matching a nucleus and the dashed line at zero is the decision
+boundary, so every plotted point is a correctly outlined nucleus that lost
+the decision. Two observations follow. First, the suppressions are not near-ties: margins lie well below
+zero, with a median of $-1.7$ and a minimum of $-9.9$. Recovering these
+nuclei by relaxing a decode cutoff would require an extremely permissive
+threshold, which would also keep queries that are empty for good reason.
+Second, the margin is largely independent of polygon quality: even nuclei
+with IoU above 0.8 are suppressed with large negative margins. The failure
+is therefore in the decision the model has learned, not in its polygons
+and not in the threshold. The design response is to supervise that
+decision directly, which the ownership margin of Sec.~\ref{sec:loss}
+does. Fig.~\ref{fig:counts} gives the complementary comparison: without
+the margin term, 457--514 more well-formed polygons per rotation die in
+the empty column. Classification errors form the second cohort
+(\emph{wrong\_type}); Table~\ref{tab:perclass_prf} quantifies them per
+class, and no mechanism tried reduced them (Connective 27.2\% of matched
+nuclei type-wrong, Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%,
+Epithelial 10.0\%; 3,188 in total across the pooled audits). This points
+to the one-to-one decision rule itself, not to representation capacity:
+capacity changes (decoder geometry over 18 configurations, spread
+0.0032 bPQ, with rankings not transferring across widths) and matcher-cost
+variants were all tried and none moved the frontier.
 
 \subsection{Edge Deployment}
 \label{sec:deploy}
