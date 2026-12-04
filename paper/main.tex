@@ -599,11 +599,13 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 
 
 
-The backbone sweep (Table~\ref{tab:backbone}) shows that the four FastViT
-variants span 0.0033 bPQ while one fold moves a fixed backbone by 0.010;
-rotations dominate ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319) and
-fold 2 is hardest. No backbone ranking is claimed; the finding is
-insensitivity, which licenses running all mechanism arms at t12 only.
+Table~\ref{tab:backbone} sweeps the backbone. Across the four FastViT
+variants, bPQ varies by only 0.0033, whereas moving a fixed backbone to
+another rotation moves it by up to 0.010. The rotations order the results
+consistently ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319), and fold 2
+is the hardest. We therefore do not claim a best backbone; the sweep shows
+insensitivity to that choice, which is why every mechanism arm below is
+run at t12 only.
 
 \begin{table}[t]
 \centering
@@ -640,37 +642,47 @@ cross-attention level; (iii) map supervision on, i.e.\ direct Euclidean-distance
 $L_1$ supervision of the foreground map added; (iv) map off the score head,
 i.e.\ the foreground-map scalar removed from the classification head. Each
 arm changes exactly one mechanism; the backbone and all other settings are
-unchanged. Only the ownership margin is both large and consistent;
-the score-head arm is a null whose sign flips across folds.}
+unchanged. Only the ownership-margin arm shows a large and consistent
+effect; the score-head arm is indistinguishable from zero and changes sign
+across folds.}
 \label{fig:deltas}
 \end{figure}
 
-The paired mechanism ablations (Fig.~\ref{fig:deltas}) remove one mechanism
-per arm, each against its rotation-matched control. Removing the ownership
-margin costs $-0.0085 \pm 0.0006$ micro bPQ ($-0.0060 \pm 0.0004$ macro),
-negative in all three rotations (spread 0.0011);
-the effect is about $14\times$ the paired sd. Shapes improve without it
-(bSQ $+0.0023$) while detection collapses (bDQ $-0.0147$, R $-0.046$, P
-$+0.050$). Cohorts: $-447$ matched, $+482$ well-formed-but-suppressed,
-$-482$ unmatched. (Cohorts are audited ground-truth nuclei with a best
-raw-query IoU $>0.5$, i.e.\ well-formed: \emph{matched} = kept with correct
-class, \emph{suppressed} = well-formed but decoded as $\varnothing$,
-\emph{unmatched} = no query reaches IoU $>0.5$.) The margin does not add
-recall; it stops the one-to-one head from letting already-good polygons
-die in the empty column.
+In the mechanism ablations (Fig.~\ref{fig:deltas}), each arm changes one
+component and is compared with its own rotation-matched control. Removing
+the ownership margin lowers bPQ by $0.0085 \pm 0.0006$ (micro; $-0.0060 \pm
+0.0004$ macro), and the loss appears in all three rotations individually
+(spread 0.0011); the effect is roughly $14\times$ the paired standard
+deviation. The loss comes from detection rather than shape. Without the
+margin, segmentation quality improves slightly (bSQ $+0.0023$), while
+detection quality falls (bDQ $-0.0147$), with recall 0.046 lower and
+precision 0.050 higher. The cohort audit shows the same mechanism directly:
+447 fewer nuclei are matched, 482 more well-formed nuclei are decoded as
+empty, and 482 fewer nuclei lack a well-formed query, meaning that many
+nuclei gain a good polygon but then lose the decision. Here a nucleus is
+well-formed when its best raw query reaches IoU $>0.5$ with the ground
+truth; matched nuclei are kept with the correct class, suppressed nuclei
+are decoded as $\varnothing$ despite a well-formed polygon, and unmatched
+nuclei have no query above IoU 0.5. The margin therefore does not add
+recall; it keeps the one-to-one head from discarding polygons that are
+already correct.
 
-Removing the foreground map from the cross-attention levels costs
-$-0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro), with the matched count
-nearly unchanged ($-30$) and the polygon metrics dropping (bSQ $-0.0034$):
-the frozen map buys geometry, not the decision. Directly supervising the
-map with an EDT loss is a clean negative ($-0.0030 \pm 0.0003$;
-$-0.0022 \pm 0.0014$ macro): recall for precision with no shape gain.
-Removing the map from the classification head's scalar input is a null
-($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro) whose sign flips across
-folds; together, these localize the prior's action to the attention path. A
-consistent arm's paired-delta sd is 0.0003--0.0006, $7$--$14\times$ below
-the cross-run sd; effects of about 0.003 are resolvable only because every
-arm is evaluated on the same three held-out folds as its control.
+Removing the foreground map from the cross-attention levels lowers bPQ by
+$0.0038 \pm 0.0006$ ($-0.0046 \pm 0.0011$ macro). The number of matched
+nuclei barely changes (30 fewer), but the polygon metrics fall (bSQ
+$-0.0034$): without the map, the detector still finds the nuclei and draws
+them slightly worse. Directly supervising the map with an EDT loss is also
+negative ($-0.0030 \pm 0.0003$; $-0.0022 \pm 0.0014$ macro) and
+trades recall for precision without improving shape. Removing the
+foreground-map scalar from the classification head has no measurable effect
+($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro), and its sign changes
+from fold to fold. Together, these results place the prior's contribution
+in the attention path rather than in the classification decision.
+
+For the three consistent arms, the paired standard deviation of the delta
+is 0.0003--0.0006, seven to fourteen times smaller than the spread across
+runs. This is why an effect of about 0.003 is resolvable at all: every arm
+is evaluated on the same three held-out folds as its control.
 
 \subsection{Failure Analysis: The Foreground Decision}
 \label{sec:failure}
