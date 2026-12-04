@@ -428,12 +428,15 @@ is a false negative (FN). With these counts,
 {\mathrm{TP} + \tfrac{1}{2}\mathrm{FP} + \tfrac{1}{2}\mathrm{FN}}
 = \mathrm{DQ}\cdot\mathrm{SQ},
 \end{equation}
-where detection quality
-$\mathrm{DQ} = \mathrm{TP}/(\mathrm{TP} + \tfrac{1}{2}\mathrm{FP} +
-\tfrac{1}{2}\mathrm{FN})$ measures how well the set of nuclei is
-recovered, and segmentation quality
-$\mathrm{SQ} = \tfrac{1}{\mathrm{TP}}\sum_{\mathrm{TP}} \mathrm{IoU}$
-measures how well the matched instances are outlined. The binary score bPQ
+where the two factors are
+\begin{equation}
+\mathrm{DQ} = \frac{\mathrm{TP}}{\mathrm{TP} + \tfrac{1}{2}\mathrm{FP}
++ \tfrac{1}{2}\mathrm{FN}},\qquad
+\mathrm{SQ} = \frac{1}{\mathrm{TP}}\sum_{\mathrm{TP}} \mathrm{IoU}.
+\end{equation}
+Detection quality DQ measures how well the set of nuclei is recovered,
+and segmentation quality SQ how well the matched instances are outlined.
+The binary score bPQ
 and the multi-class score mPQ differ only in how the class label is
 treated. Binary panoptic quality ignores the label: every nucleus counts
 as the same entity, so a matched prediction is correct whenever its
@@ -444,9 +447,19 @@ wrong type lowers the score. We report bPQ as the main score and mPQ
 alongside it. Each is aggregated in two ways: the \emph{micro} value is
 the per-image mean over all tiles (the default throughout), and the
 \emph{macro} value is the mean of the 19 per-tissue means. Centroid F1 is
-a separate detection-only measure: a nucleus counts as detected when the
-predicted centroid lies within 12 px of the ground-truth centroid, and F1
-is computed globally over all tiles.
+a separate detection-only measure. Predicted and ground-truth centroids
+are paired one-to-one by minimum total distance, and a pair counts as a
+true positive when the centroids lie within 12 px of each other; unmatched
+predictions are false positives and unmatched nuclei false negatives.
+Precision, recall, and F1 follow from the counts,
+\begin{equation}
+P = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}},\quad
+R = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}},\quad
+F_1 = \frac{2PR}{P+R},
+\end{equation}
+accumulated globally over all tiles. Table~\ref{tab:perclass_prf}
+reports P, R, and F1 per nucleus class, computed by the same rule on the
+instances of that class.
 
 \subsection{Comparison with the State of the Art}
 
