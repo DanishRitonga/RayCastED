@@ -418,15 +418,35 @@ selection on a plateau is noise.
 
 \subsection{Evaluation Metrics}
 
-Metrics follow LSP-DETR \cite{pekar2026lsp}: binary panoptic quality bPQ
-and its per-class variant mPQ (``binary'' meaning class-agnostic: any
-nucleus vs.\ background), each factored as
-$\mathrm{PQ} = \mathrm{DQ} \cdot \mathrm{SQ}$ (detection quality $\times$
-segmentation quality \cite{kirillov2019panoptic}; hence bDQ and bSQ). We report two aggregations:
-\emph{micro} bPQ/mPQ, the per-image mean over all tiles (the default
-throughout), computed by Hungarian matching at IoU $>0.5$; and \emph{macro}
-bPQ/mPQ, the mean of the 19 per-tissue values. Centroid F1 uses a 12-px
-matching radius, computed globally over all tiles.
+Panoptic quality \cite{kirillov2019panoptic} scores detection and
+segmentation with one number. Predictions and ground-truth nuclei are
+matched one-to-one at IoU $>0.5$. A matched pair is a true positive (TP),
+an unmatched prediction is a false positive (FP), and an unmatched nucleus
+is a false negative (FN). With these counts,
+\begin{equation}
+\mathrm{PQ} = \frac{\sum_{\mathrm{TP}} \mathrm{IoU}}
+{\mathrm{TP} + \tfrac{1}{2}\mathrm{FP} + \tfrac{1}{2}\mathrm{FN}}
+= \mathrm{DQ}\cdot\mathrm{SQ},
+\end{equation}
+where detection quality
+$\mathrm{DQ} = \mathrm{TP}/(\mathrm{TP} + \tfrac{1}{2}\mathrm{FP} +
+\tfrac{1}{2}\mathrm{FN})$ measures how well the set of nuclei is
+recovered, and segmentation quality
+$\mathrm{SQ} = \tfrac{1}{\mathrm{TP}}\sum_{\mathrm{TP}} \mathrm{IoU}$
+measures how well the matched instances are outlined. The binary score bPQ
+and the multi-class score mPQ differ only in how the class label is
+treated. Binary panoptic quality ignores the label: every nucleus counts
+as the same entity, so a matched prediction is correct whenever its
+polygon overlaps a nucleus, whatever its type. The multi-class variant
+computes PQ separately for each nucleus class from the correctly typed
+matches and averages the five class scores, so assigning a nucleus to the
+wrong type lowers the score. We report bPQ as the main score and mPQ
+alongside it. Each is aggregated in two ways: the \emph{micro} value is
+the per-image mean over all tiles (the default throughout), and the
+\emph{macro} value is the mean of the 19 per-tissue means. Centroid F1 is
+a separate detection-only measure: a nucleus counts as detected when the
+predicted centroid lies within 12 px of the ground-truth centroid, and F1
+is computed globally over all tiles.
 
 \subsection{Comparison with the State of the Art}
 
