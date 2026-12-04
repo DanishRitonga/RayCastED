@@ -245,6 +245,7 @@ supervised auxiliarily.}
 \end{figure*}
 
 \subsection{Bipartite Matching}
+\label{sec:matching}
 
 Matching is Hungarian, per image, class-aware, in LSP-DETR's cost form:
 \begin{equation}
@@ -258,18 +259,30 @@ where $\hat r$ and $r$ are the predicted and ground-truth radial
 distances, and the radial target is measured from the \emph{predicted}
 centroid. The hard veto (LSP-DETR's inner-mask veto) dominates
 misassignment; the empty column does not participate in matching, and there
-is no IoU term in the cost. Matching and the losses are applied at every
+is no IoU term in the cost. Matching is applied at every
 decoder layer through per-layer auxiliary heads (class head $W_c$, position
-and radius MLPs), so each layer is supervised.
+and radius MLPs), each with its own assignment; Sec.~\ref{sec:loss} defines
+the supervision.
 
 \subsection{Loss Function}
 \label{sec:loss}
 
-Let $\mathcal{M}$ be the final-layer one-to-one assignment, $c_q, c_g$ the
+Every decoder layer is supervised, not only the last one. Each layer
+$\ell \in \{1,\ldots,N\}$ ($N{=}5$) emits its own polygons and logits through
+per-layer heads and receives its own Hungarian assignment
+$\mathcal{M}_\ell$, computed independently per layer
+(Sec.~\ref{sec:matching}). The total loss is
+\begin{equation}
+\mathcal{L} = \sum_{\ell=1}^{N} \Big(
+L^{\ell}_{\text{cls}} + L^{\ell}_{\text{xy}} + L^{\ell}_{\text{ray}} +
+L^{\ell}_{\text{pIoU}} + \mathbb{1}[\ell = N]\, L_{\text{m1}} \Big),
+\end{equation}
+where the ownership margin is active at the final layer only and the encoder
+proposal stage is supervised by the same terms as one more layer. The
+definitions below suppress the layer index and are written for a single
+layer with assignment $\mathcal{M} = \mathcal{M}_\ell$; $c_q, c_g$ are the
 predicted and ground-truth centroids, $\hat r_k, r_k$ the predicted and
-ground-truth radial distances, and $n_q$ the number of queries. The total
-loss sums five terms, with identical auxiliary terms at every earlier
-decoder layer.
+ground-truth radial distances, and $n_q$ the number of queries.
 
 \emph{Classification} is a sigmoid focal loss over the $nc{+}1$ columns
 \cite{lin2017focal}:
@@ -300,7 +313,8 @@ where $r^{\text{ana}}_k$ is the ground-truth ray distance measured from the
 $\mathrm{pIoU}(\hat r, r^{\mathrm{GT}})$ is the polar IoU against the
 static ground-truth rays.
 
-\emph{Ownership margin.} For a matched query $q$ of class $c^{\ast}$,
+\emph{Ownership margin.} For a matched query $q$ of the final layer, of
+class $c^{\ast}$,
 let $z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class
 logits and $\Delta$ a margin constant. The margin is gated by the
 foreground evidence $e_q$, the mean of the prior map's sigmoid sampled in
