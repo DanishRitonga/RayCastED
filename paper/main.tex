@@ -13,6 +13,9 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{capt-of}
+% mPQ columns tinted blue, bPQ columns tinted orange
+\definecolor{mpqbg}{RGB}{235,241,250}
+\definecolor{bpqbg}{RGB}{252,240,233}
 \usepackage{subfig}
 \setcounter{dbltopnumber}{3}
 \renewcommand{\dbltopfraction}{0.95}
@@ -326,38 +329,6 @@ e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+}.
 \end{equation}
 
 
-\section{Experimental Results}
-
-\subsection{Dataset and Rotations}
-\label{sec:dataset}
-
-PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19
-tissues, 5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
-(cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
-\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
-each with its own oracle trained on that rotation's training fold. All runs
-use an identical schedule (332 epochs at batch 16). We report final
-checkpoints (\texttt{last.pt}): a paired \texttt{best.pt} sweep over the 12
-runs was 0.0014 bPQ worse on average (better in 2 of 12); checkpoint
-selection on a plateau is noise.
-
-\subsection{Evaluation Metrics}
-
-Metrics follow LSP-DETR \cite{pekar2026lsp}: binary panoptic quality bPQ
-and its per-class variant mPQ (``binary'' meaning class-agnostic: any
-nucleus vs.\ background), each factored as
-$\mathrm{PQ} = \mathrm{DQ} \cdot \mathrm{SQ}$ (detection quality $\times$
-segmentation quality; hence bDQ and bSQ). We report two aggregations:
-\emph{micro} bPQ/mPQ, the per-image mean over all tiles (the default
-throughout), computed by Hungarian matching at IoU $>0.5$; and \emph{macro}
-bPQ/mPQ, the mean of the 19 per-tissue values. Centroid F1 uses a 12-px
-matching radius, computed globally over all tiles.
-
-\subsection{Comparison with the State of the Art}
-
-% mPQ columns tinted blue, bPQ columns tinted orange
-\definecolor{mpqbg}{RGB}{235,241,250}
-\definecolor{bpqbg}{RGB}{252,240,233}
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
@@ -409,6 +380,35 @@ Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4
 \bottomrule
 \end{tabular}
 \end{table*}
+
+\section{Experimental Results}
+
+\subsection{Dataset and Rotations}
+\label{sec:dataset}
+
+PanNuke \cite{gamper2019pannuke,gamper2020pannuke}: 7,901 tiles, 19
+tissues, 5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
+(cross-validation rounds; rotation $r_k$ holds out fold $k$: $r_1
+\rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
+each with its own oracle trained on that rotation's training fold. All runs
+use an identical schedule (332 epochs at batch 16). We report final
+checkpoints (\texttt{last.pt}): a paired \texttt{best.pt} sweep over the 12
+runs was 0.0014 bPQ worse on average (better in 2 of 12); checkpoint
+selection on a plateau is noise.
+
+\subsection{Evaluation Metrics}
+
+Metrics follow LSP-DETR \cite{pekar2026lsp}: binary panoptic quality bPQ
+and its per-class variant mPQ (``binary'' meaning class-agnostic: any
+nucleus vs.\ background), each factored as
+$\mathrm{PQ} = \mathrm{DQ} \cdot \mathrm{SQ}$ (detection quality $\times$
+segmentation quality; hence bDQ and bSQ). We report two aggregations:
+\emph{micro} bPQ/mPQ, the per-image mean over all tiles (the default
+throughout), computed by Hungarian matching at IoU $>0.5$; and \emph{macro}
+bPQ/mPQ, the mean of the 19 per-tissue values. Centroid F1 uses a 12-px
+matching radius, computed globally over all tiles.
+
+\subsection{Comparison with the State of the Art}
 
 Table~\ref{tab:tissue} benchmarks the model per tissue against the state of
 the art under LSP-DETR's 3-fold protocol. Our t12 (FastViT-T12 backbone)
