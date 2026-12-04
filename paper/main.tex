@@ -218,10 +218,19 @@ re-checked at load time.
 minimum-nucleus-size construction: every nucleus above minimum extent
 contains an anchor \cite{pekar2026lsp}). Five deformable transformer layers
 share three distinct weight groups (hidden 192, FFN 512), cross-attending
-to $b_3/b_4/b_5$ plus the foreground-map level. After layer 3, a recast
-module corrects each query's content embedding from features sampled in a
-$\pm4$ px stencil around its predicted centroid; the projection is
-zero-initialized so the module starts as an identity. Cell confinement
+to $b_3/b_4/b_5$ plus the foreground-map level. Between layers 3 and 4, a recast module corrects each query's content
+embedding with local evidence. For the query's predicted centroid it
+samples the finest detector feature map and the prior's foreground map at
+nine points: the centroid and a $3\times3$ stencil spanning $\pm4$ px. The
+nine feature vectors are pooled by their sampled foreground probabilities
+into a local descriptor $z$, and the content is updated as
+$q \leftarrow q + g\,W_z z$, where $W_z$ is a zero-initialized projection,
+so the module starts as an exact identity and learns to move content only
+where the local evidence supports it. The gate $g$ reads the query content,
+the stencil's mean foreground evidence, and the query's current
+empty-column probability; all three enter detached from the gradient, so
+the routing signal cannot be improved by manipulating the update it
+routes. Cell confinement
 keeps each centroid inside its grid cell. At inference, a query is kept iff
 a real-class argmax beats the empty column $\varnothing$;
 $1-P(\varnothing)$ is a ranking score only.
@@ -317,18 +326,6 @@ where $r^{\text{ana}}_k$ is the ground-truth ray distance measured from the
 $\mathrm{pIoU}(\hat r, r^{\mathrm{GT}})$ is the polar IoU against the
 static ground-truth rays.
 
-\emph{Ownership margin.} For a matched query $q$ of the final layer, of
-class $c^{\ast}$,
-let $z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class
-logits and $\Delta$ a margin constant. The margin is gated by the
-foreground evidence $e_q$, the mean of the prior map's sigmoid sampled in
-a $3{\times}3$ stencil of $\pm 4$ px around the predicted centroid,
-\begin{equation}
-L_{\text{m1}} = \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
-e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+}.
-\end{equation}
-
-
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
@@ -380,6 +377,19 @@ Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4
 \bottomrule
 \end{tabular}
 \end{table*}
+\emph{Ownership margin.} For a matched query $q$ of the final layer, of
+class $c^{\ast}$,
+let $z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class
+logits and $\Delta$ a margin constant. The margin is gated by the
+foreground evidence $e_q$, the mean of the prior map's sigmoid sampled in
+a $3{\times}3$ stencil of $\pm 4$ px around the predicted centroid,
+\begin{equation}
+L_{\text{m1}} = \tfrac{1}{|\mathcal{M}|}\textstyle\sum_{\mathcal{M}}
+e_q\,\big[\, z^{\varnothing}_q - z^{c^\ast}_q + \Delta \,\big]_{+}.
+\end{equation}
+
+
+
 
 \section{Experimental Results}
 
