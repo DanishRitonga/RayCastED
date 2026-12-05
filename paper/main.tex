@@ -220,7 +220,13 @@ Fig.~\ref{fig:arch} shows the full architecture (a) and one decoder
 layer in detail (b). Each nucleus is a star-convex polygon: a
 centroid and 64 radial distances sampled at uniform angles
 \cite{schmidt2018stardist,xie2020polarmask}; spline-based detectors use the
-same idea with B-spline control points \cite{mandal2021splinedist}. The detector emits two
+same idea with B-spline control points \cite{mandal2021splinedist}. The
+basis is close to the annotations: over 1,849 nuclei from the PanNuke
+validation set, fitting a ray-cast polygon to each ground-truth mask gives
+mean IoU 0.908 at 64 rays (median 0.925), against 0.881 at 16 and 0.901 at
+32 (Table~\ref{tab:rays}), so the gain flattens past 32 rays while the
+achieved value sits well above the bSQ the trained model reaches
+(0.80--0.81); the polygon basis is therefore not the binding constraint. The detector emits two
 tensors: polygons $(B, 400, 66)$ for a batch of $B$ tiles (i.e.\ $cx, cy,
 d_0,\ldots,d_{63}$) and class logits $(B, 400, 6)$ (five nucleus classes
 plus an explicit empty column, independent sigmoid heads). Per-instance
@@ -269,6 +275,59 @@ a real-class argmax beats the empty column $\varnothing$;
 $1-P(\varnothing)$ is a ranking score only.
 
 
+
+
+\begin{table*}[t]
+\centering
+\caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
+(held-out folds), in percent: mPQ (per-class; blue columns) and bPQ
+(binary; orange columns) per method. Comparator columns from LSP-DETR's per-tissue table
+\cite{pekar2026lsp}; RayCastED t12 and t8: mean over the three
+rotations. The Avg.\ and Std.\ rows are the mean and the across-tissue
+standard deviation over the 19 tissues (macro); the micro bPQ/mPQ appear
+in the text (0.6362/0.4590 for RayCastED t12).}
+\label{tab:tissue}
+\scriptsize
+\setlength{\tabcolsep}{7.050pt}
+\begin{tabular}{@{}l*{8}{>{\columncolor{mpqbg}}c>{\columncolor{bpqbg}}c}}
+\toprule
+ & \multicolumn{2}{c}{HoVer-NeXt} & \multicolumn{2}{c}{StarDist} & \multicolumn{2}{c}{CPP-Net} & \multicolumn{2}{c}{CellViT} & \multicolumn{2}{c}{LKCell} & \multicolumn{2}{c}{LSP-DETR} & \multicolumn{2}{c}{\textbf{RayCastED t12}} & \multicolumn{2}{c}{\textbf{RayCastED t8}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}\cmidrule(lr){12-13}\cmidrule(lr){14-15}\cmidrule(lr){16-17}
+Tissue &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
+\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} \\
+\midrule
+Adrenal & 49.4 & 70.4 & 48.7 & 69.7 & 49.4 & 70.7 & 51.3 & 70.9 & 50.8 & 71.3 & 47.1 & 70.9 & 47.2 & 68.1 & 45.8 & 67.3 \\
+Bile Duct & 46.8 & 66.8 & 46.5 & 66.9 & 46.7 & 67.7 & 48.9 & 67.8 & 48.9 & 68.2 & 46.3 & 67.2 & 46.2 & 66.1 & 46.0 & 65.6 \\
+Bladder & 57.8 & 69.6 & 57.9 & 69.9 & 59.4 & 70.5 & 58.4 & 70.7 & 59.9 & 71.5 & 58.3 & 71.1 & 54.6 & 68.8 & 55.7 & 68.5 \\
+Breast & 49.5 & 64.3 & 50.6 & 66.7 & 50.9 & 67.5 & 51.8 & 67.5 & 51.4 & 66.9 & 51.4 & 67.6 & 47.9 & 64.5 & 47.7 & 64.6 \\
+Cervix & 47.5 & 66.7 & 46.3 & 66.9 & 47.9 & 69.1 & 49.8 & 68.7 & 49.9 & 69.6 & 49.3 & 68.8 & 47.7 & 66.3 & 47.7 & 66.0 \\
+Colon & 42.8 & 57.0 & 42.1 & 57.8 & 43.2 & 59.1 & 44.9 & 59.2 & 45.6 & 59.4 & 44.4 & 59.6 & 40.6 & 55.3 & 39.6 & 54.7 \\
+Esophagus & 52.7 & 64.7 & 53.3 & 66.6 & 54.5 & 68.0 & 54.5 & 66.8 & 56.1 & 68.3 & 54.3 & 67.7 & 51.2 & 63.9 & 51.5 & 63.7 \\
+Head\&Neck & 48.5 & 64.3 & 47.7 & 64.3 & 47.1 & 65.2 & 49.1 & 65.4 & 50.0 & 66.1 & 48.4 & 64.8 & 45.9 & 63.2 & 46.4 & 63.4 \\
+Kidney & 51.7 & 68.3 & 48.8 & 70.0 & 51.9 & 70.7 & 53.7 & 70.9 & 55.8 & 72.0 & 52.4 & 69.9 & 50.5 & 69.6 & 50.9 & 68.9 \\
+Liver & 50.4 & 71.7 & 51.5 & 72.3 & 51.4 & 73.1 & 52.2 & 73.2 & 53.0 & 73.7 & 49.8 & 72.1 & 47.7 & 70.9 & 49.2 & 70.6 \\
+Lung & 42.9 & 63.4 & 41.3 & 63.6 & 42.6 & 63.9 & 43.1 & 64.3 & 43.1 & 64.9 & 42.9 & 64.0 & 38.8 & 62.1 & 39.4 & 62.0 \\
+Ovarian & 48.6 & 61.2 & 52.1 & 66.7 & 53.1 & 68.3 & 53.9 & 67.2 & 54.4 & 67.6 & 51.6 & 67.6 & 48.3 & 63.7 & 49.4 & 64.2 \\
+Pancreatic & 46.0 & 65.7 & 45.9 & 66.0 & 47.1 & 67.9 & 47.2 & 66.6 & 49.0 & 67.7 & 47.9 & 67.1 & 46.1 & 65.0 & 45.7 & 64.7 \\
+Prostate & 48.1 & 62.9 & 50.7 & 67.5 & 53.1 & 69.0 & 53.2 & 68.2 & 52.3 & 68.1 & 51.6 & 67.5 & 50.3 & 65.9 & 49.9 & 65.7 \\
+Skin & 41.4 & 62.3 & 36.1 & 62.9 & 35.7 & 62.1 & 43.4 & 65.7 & 40.8 & 66.0 & 37.7 & 64.1 & 40.5 & 62.9 & 38.7 & 62.6 \\
+Stomach & 46.1 & 69.6 & 44.8 & 69.4 & 45.8 & 70.7 & 47.1 & 70.2 & 46.6 & 71.5 & 43.7 & 68.7 & 41.8 & 68.0 & 42.2 & 68.2 \\
+Testis & 49.7 & 68.0 & 49.4 & 68.7 & 49.3 & 70.3 & 51.3 & 69.6 & 53.5 & 69.4 & 48.7 & 68.7 & 46.4 & 67.1 & 45.4 & 66.2 \\
+Thyroid & 42.2 & 67.7 & 43.0 & 69.6 & 43.9 & 71.6 & 45.2 & 71.5 & 46.6 & 71.5 & 44.8 & 70.3 & 43.8 & 66.7 & 42.7 & 67.0 \\
+Uterus & 44.6 & 61.9 & 44.8 & 66.0 & 47.9 & 66.2 & 47.4 & 66.3 & 49.0 & 66.6 & 45.9 & 64.8 & 41.6 & 61.7 & 41.1 & 60.2 \\
+\midrule
+Avg. & 47.7 & 65.6 & 47.4 & 66.9 & 48.5 & 68.0 & 49.8 & 67.9 & 50.4 & 68.4 & 48.2 & 67.5 & 46.2 & 65.3 & 46.1 & 64.9 \\
+Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4.1 & 3.5 & 4.6 & 3.6 \\
+\bottomrule
+\end{tabular}
+\end{table*}
 
 \subsection{Bipartite Matching}
 \label{sec:matching}
@@ -340,57 +399,8 @@ where $r^{\text{ana}}_k$ is the ground-truth ray distance measured from the
 $\mathrm{pIoU}(\hat r, r^{\mathrm{GT}})$ is the polar IoU against the
 static ground-truth rays.
 
-\begin{table*}[t]
-\centering
-\caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
-(held-out folds), in percent: mPQ (per-class; blue columns) and bPQ
-(binary; orange columns) per method. Comparator columns from LSP-DETR's per-tissue table
-\cite{pekar2026lsp}; RayCastED t12 and t8: mean over the three
-rotations. The Avg.\ and Std.\ rows are the mean and the across-tissue
-standard deviation over the 19 tissues (macro); the micro bPQ/mPQ appear
-in the text (0.6362/0.4590 for RayCastED t12).}
-\label{tab:tissue}
-\scriptsize
-\setlength{\tabcolsep}{7.050pt}
-\begin{tabular}{@{}l*{8}{>{\columncolor{mpqbg}}c>{\columncolor{bpqbg}}c}}
-\toprule
- & \multicolumn{2}{c}{HoVer-NeXt} & \multicolumn{2}{c}{StarDist} & \multicolumn{2}{c}{CPP-Net} & \multicolumn{2}{c}{CellViT} & \multicolumn{2}{c}{LKCell} & \multicolumn{2}{c}{LSP-DETR} & \multicolumn{2}{c}{\textbf{RayCastED t12}} & \multicolumn{2}{c}{\textbf{RayCastED t8}} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}\cmidrule(lr){12-13}\cmidrule(lr){14-15}\cmidrule(lr){16-17}
-Tissue &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} &
-\textcolor{blue!65!black}{mPQ} & \textcolor{orange!80!black}{bPQ} \\
-\midrule
-Adrenal & 49.4 & 70.4 & 48.7 & 69.7 & 49.4 & 70.7 & 51.3 & 70.9 & 50.8 & 71.3 & 47.1 & 70.9 & 47.2 & 68.1 & 45.8 & 67.3 \\
-Bile Duct & 46.8 & 66.8 & 46.5 & 66.9 & 46.7 & 67.7 & 48.9 & 67.8 & 48.9 & 68.2 & 46.3 & 67.2 & 46.2 & 66.1 & 46.0 & 65.6 \\
-Bladder & 57.8 & 69.6 & 57.9 & 69.9 & 59.4 & 70.5 & 58.4 & 70.7 & 59.9 & 71.5 & 58.3 & 71.1 & 54.6 & 68.8 & 55.7 & 68.5 \\
-Breast & 49.5 & 64.3 & 50.6 & 66.7 & 50.9 & 67.5 & 51.8 & 67.5 & 51.4 & 66.9 & 51.4 & 67.6 & 47.9 & 64.5 & 47.7 & 64.6 \\
-Cervix & 47.5 & 66.7 & 46.3 & 66.9 & 47.9 & 69.1 & 49.8 & 68.7 & 49.9 & 69.6 & 49.3 & 68.8 & 47.7 & 66.3 & 47.7 & 66.0 \\
-Colon & 42.8 & 57.0 & 42.1 & 57.8 & 43.2 & 59.1 & 44.9 & 59.2 & 45.6 & 59.4 & 44.4 & 59.6 & 40.6 & 55.3 & 39.6 & 54.7 \\
-Esophagus & 52.7 & 64.7 & 53.3 & 66.6 & 54.5 & 68.0 & 54.5 & 66.8 & 56.1 & 68.3 & 54.3 & 67.7 & 51.2 & 63.9 & 51.5 & 63.7 \\
-Head\&Neck & 48.5 & 64.3 & 47.7 & 64.3 & 47.1 & 65.2 & 49.1 & 65.4 & 50.0 & 66.1 & 48.4 & 64.8 & 45.9 & 63.2 & 46.4 & 63.4 \\
-Kidney & 51.7 & 68.3 & 48.8 & 70.0 & 51.9 & 70.7 & 53.7 & 70.9 & 55.8 & 72.0 & 52.4 & 69.9 & 50.5 & 69.6 & 50.9 & 68.9 \\
-Liver & 50.4 & 71.7 & 51.5 & 72.3 & 51.4 & 73.1 & 52.2 & 73.2 & 53.0 & 73.7 & 49.8 & 72.1 & 47.7 & 70.9 & 49.2 & 70.6 \\
-Lung & 42.9 & 63.4 & 41.3 & 63.6 & 42.6 & 63.9 & 43.1 & 64.3 & 43.1 & 64.9 & 42.9 & 64.0 & 38.8 & 62.1 & 39.4 & 62.0 \\
-Ovarian & 48.6 & 61.2 & 52.1 & 66.7 & 53.1 & 68.3 & 53.9 & 67.2 & 54.4 & 67.6 & 51.6 & 67.6 & 48.3 & 63.7 & 49.4 & 64.2 \\
-Pancreatic & 46.0 & 65.7 & 45.9 & 66.0 & 47.1 & 67.9 & 47.2 & 66.6 & 49.0 & 67.7 & 47.9 & 67.1 & 46.1 & 65.0 & 45.7 & 64.7 \\
-Prostate & 48.1 & 62.9 & 50.7 & 67.5 & 53.1 & 69.0 & 53.2 & 68.2 & 52.3 & 68.1 & 51.6 & 67.5 & 50.3 & 65.9 & 49.9 & 65.7 \\
-Skin & 41.4 & 62.3 & 36.1 & 62.9 & 35.7 & 62.1 & 43.4 & 65.7 & 40.8 & 66.0 & 37.7 & 64.1 & 40.5 & 62.9 & 38.7 & 62.6 \\
-Stomach & 46.1 & 69.6 & 44.8 & 69.4 & 45.8 & 70.7 & 47.1 & 70.2 & 46.6 & 71.5 & 43.7 & 68.7 & 41.8 & 68.0 & 42.2 & 68.2 \\
-Testis & 49.7 & 68.0 & 49.4 & 68.7 & 49.3 & 70.3 & 51.3 & 69.6 & 53.5 & 69.4 & 48.7 & 68.7 & 46.4 & 67.1 & 45.4 & 66.2 \\
-Thyroid & 42.2 & 67.7 & 43.0 & 69.6 & 43.9 & 71.6 & 45.2 & 71.5 & 46.6 & 71.5 & 44.8 & 70.3 & 43.8 & 66.7 & 42.7 & 67.0 \\
-Uterus & 44.6 & 61.9 & 44.8 & 66.0 & 47.9 & 66.2 & 47.4 & 66.3 & 49.0 & 66.6 & 45.9 & 64.8 & 41.6 & 61.7 & 41.1 & 60.2 \\
-\midrule
-Avg. & 47.7 & 65.6 & 47.4 & 66.9 & 48.5 & 68.0 & 49.8 & 67.9 & 50.4 & 68.4 & 48.2 & 67.5 & 46.2 & 65.3 & 46.1 & 64.9 \\
-Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4.1 & 3.5 & 4.6 & 3.6 \\
-\bottomrule
-\end{tabular}
-\end{table*}
+
+
 \emph{Ownership margin.} For a matched query $q$ of the final layer, of
 class $c^{\ast}$,
 let $z^{\varnothing}_q$ and $z^{c^\ast}_q$ be its empty and true-class
@@ -477,6 +487,28 @@ F_1 = \frac{2PR}{P+R},
 accumulated globally over all tiles. Table~\ref{tab:perclass_prf}
 reports P, R, and F1 per nucleus class, computed by the same rule on the
 instances of that class.
+
+\begin{table}[t]
+\centering
+\caption{How faithfully the star-convex basis reproduces the annotation.
+Mask IoU between each ground-truth nucleus and its ray-cast polygon over
+1,849 PanNuke validation nuclei, as the number of rays $R$ grows.}
+\label{tab:rays}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+Statistic & $R{=}8$ & $R{=}16$ & $R{=}32$ & $R{=}64$ \\
+\midrule
+Mean   & 0.8099 & 0.8810 & 0.9009 & 0.9078 \\
+Std    & 0.0957 & 0.0901 & 0.0795 & 0.0775 \\
+Median & 0.8425 & 0.9060 & 0.9195 & 0.9246 \\
+Min    & 0.2727 & 0.2727 & 0.2667 & 0.2667 \\
+Max    & 0.9224 & 0.9764 & 0.9843 & 0.9902 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
 
 \subsection{Comparison with the State of the Art}
 
