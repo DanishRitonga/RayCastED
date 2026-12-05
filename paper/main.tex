@@ -233,9 +233,9 @@ oracle on the training fold; its instance-assembly pathway is deleted. The
 detector is a hybrid FastViT backbone \cite{vasu2023fastvit} with a
 deformable query decoder, and it consumes the prior's outputs in two ways.
 Depthwise--pointwise (DW-PW) fusion adapters tap the raw encoder--decoder
-fusion concatenations \emph{before} upsampling, restoring native strides:
-the $b_3/b_4/b_5$ feature levels at strides 8/16/32, at the decoder's
-hidden width of 192. The foreground map serves as a fourth deformable
+fusion concatenations \emph{before} upsampling (at strides 8, 16, and 32)
+and restore the native levels: $b_3/b_4/b_5$ at strides 4/8/16, projected
+to the decoder's hidden width of 192. The foreground map serves as a fourth deformable
 cross-attention level, and as the foreground-map scalar in the
 classification head. The prior starts frozen and is later unfrozen except for its prediction
 head, so the map keeps the pretrained foreground semantics while its
