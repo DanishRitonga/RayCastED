@@ -469,17 +469,9 @@ Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4
 \bottomrule
 \end{tabular}
 
-\vspace{4pt}
-\begin{minipage}{\columnwidth}
-\centering
-\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
-\captionof{figure}{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this
-work, $\pm1$ sd over rotations, connected to trace the size/accuracy curve.
-Open circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
-non-held-out protocol).}
-\label{fig:frontier}
-\end{minipage}
+
 \end{table*}
+
 
 
 
@@ -505,7 +497,18 @@ Detection quality DQ measures how well the set of nuclei is recovered,
 and segmentation quality SQ how well the matched instances are outlined.
 The binary score bPQ
 and the multi-class score mPQ differ only in how the class label is
-treated. Binary panoptic quality ignores the label: every nucleus counts
+treated. 
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
+\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
+$\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
+circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
+non-held-out protocol).}
+\label{fig:frontier}
+\end{figure}
+
+Binary panoptic quality ignores the label: every nucleus counts
 as the same entity, so a matched prediction is correct whenever its
 polygon overlaps a nucleus, whatever its type. The multi-class variant
 computes PQ separately for each nucleus class from the correctly typed
