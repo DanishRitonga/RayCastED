@@ -56,20 +56,21 @@ watershed, or embedding clustering). This adds a second, compounding cost on
 top of the network itself: cleanup that grows super-linearly with instance
 count, runs on the CPU at the edge, and depends on hand-tuned thresholds. We
 present RayCastED, a single-stage detector that makes the detection,
-ownership, and segmentation decisions directly in one forward pass. A frozen
+ownership, and segmentation decisions directly in one forward pass. A pretrained
 foreground prior supplies features and a foreground map to a one-to-one query
 decoder that predicts star-convex polygons (a centroid plus 64 radial
 distances) with an explicit empty (no-object) column $\varnothing$. A query
 is kept only when a real class beats the empty logit: no confidence
-threshold, no NMS, no clustering, no deduplication. On PanNuke under LSP-DETR's 3-fold
+threshold, no NMS, no clustering, and no deduplication stage. On PanNuke under LSP-DETR's 3-fold
 cross-validation protocol, RayCastED reaches $0.6362 \pm 0.0047$ binary panoptic
-quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M. That is 0.039
-bPQ below the only other post-processing-free method at 22\% of its
+quality (bPQ) at 10.0M parameters (0.6340 at 6.2M), against LSP-DETR's 0.675 at 45M (both per-image means). That is 0.039
+bPQ below the only other post-processing-free method in our comparison at
+22\% of its
 parameters, and within 0.020 of the closest post-processing-dependent model
 (HoVer-NeXt, 36.1M) at 28\% of its parameters. Paired 3-fold ablations
 isolate what makes this regime work: removing the ownership margin
 costs 0.0085 bPQ by letting already-well-formed polygons die in the
-empty column, while the frozen prior acts geometrically ($-0.0038$ as a
+empty column, while the prior acts through attention ($-0.0038$ as a
 cross-attention level) and direct supervision of the map is negative. The
 residual gap localizes to the one-to-one decision rule, not representation:
 segmentation quality (bSQ) is flat across all 12 runs. On a Jetson Orin Nano,
@@ -130,7 +131,7 @@ this work, the only post-processing-free method was 45M.
 This paper presents RayCastED as an alternative: a lightweight model whose
 detection, ownership, and segmentation decisions are all made inside a
 single forward pass, with no multi-stage hand-off and no post-hoc assembly
-of any kind. The \emph{frozen foreground prior} is a U-Net trained
+of any kind. The \emph{foreground prior} is a U-Net trained
 beforehand, per rotation (i.e., per cross-validation round;
 Sec.~\ref{sec:dataset}) to separate foreground from background, and it
 supplies multi-scale features and a foreground map; its assembly pathway is
@@ -143,7 +144,8 @@ matched queries that keep a higher empty logit than their true class.
 RayCastED's first contribution is this frontier position at a fraction of
 the cost: 10.03M parameters and 24.97 GFLOPs reach $0.6362 \pm 0.0047$ bPQ
 on PanNuke 3-fold CV under LSP-DETR's protocol (0.6340 at 6.20M)---22\% of
-the size of the only other post-processing-free method, for a 0.039 bPQ
+the size of the only other post-processing-free method in our comparison,
+for a 0.039 bPQ
 deficit---and within 0.020 of the closest post-processing-dependent model,
 at 28\% of that model's parameters. The
 second contribution is the edge measurement: 20.0--23.2 ms/image (TensorRT
@@ -155,7 +157,7 @@ Beyond these two contributions, the paper isolates the mechanisms that make
 the regime work. Paired 3-fold ablations, read against what happens to individual nuclei,
 show
 that the ownership margin is load-bearing ($-0.0085 \pm 0.0006$), that
-the frozen prior acts through geometry and not through the decision path,
+the prior acts through the attention path,
 and that direct map supervision is negative. The paper also diagnoses the residual gap: polygon quality is
 saturated (bSQ flat 0.8014--0.8089 across 12 runs), so the gap to LSP-DETR
 lives in the foreground decision, quantified per class in
@@ -179,7 +181,7 @@ DETR introduced parallel set prediction with a no-object class
 direct predecessor of our head: grid queries, an inner-mask matching veto,
 per-layer matching, an explicit empty column, and star-convex objects. We
 keep its query construction and matcher form, replace its backbone-FPN with
-a \emph{frozen foreground prior}, add an ownership margin, and study what
+a \emph{foreground prior}, add an ownership margin, and study what
 that prior is actually for. Transformers have also been applied to nuclei
 directly, for detection \cite{obeid2022nucdetr} and for efficient
 \mbox{WSI} inference \cite{pina2024celldetr}, and energy efficiency has
@@ -194,7 +196,7 @@ segmentation adds a second question to ``which query owns this nucleus'':
 \centering
 \includegraphics[width=0.74\textwidth]{RayCastED.png}\hfill
 \includegraphics[width=0.235\textwidth]{RayCastED-decoder.png}
-\caption{RayCastED. (a) Overview: the frozen foreground prior (Sec.~\ref{sec:arch})
+\caption{RayCastED. (a) Overview: the foreground prior (Sec.~\ref{sec:arch})
 supplies $b_3$--$b_5$ features through DW-PW adapters and a foreground map
 that acts as a fourth cross-attention level plus a classification-head
 scalar; five deformable decoder layers (three shared weight groups) refine
@@ -245,7 +247,7 @@ $s$ means one vector per $s\times s$ pixels). Each adapter smooths the
 tensor with a depthwise convolution, narrows it with a pointwise one, and
 doubles the resolution, delivering $b_3/b_4/b_5$ at strides 4/8/16,
 projected to 192 channels. Matching the three scales of the fully
-trainable variant means the frozen prior changes only where the features
+trainable variant means the pretrained prior changes only where the features
 come from, not what the head sees; the finest scale, stride 4, keeps a
 nucleus only a few cells wide, so the query can still locate it. The foreground map serves as a fourth deformable
 cross-attention level, and as the foreground-map scalar in the
@@ -274,7 +276,9 @@ through them), so the routing signal cannot be improved by manipulating the
 update it routes. Cell confinement
 keeps each centroid inside its grid cell. At inference, a query is kept iff
 a real-class argmax beats the empty column $\varnothing$;
-$1-P(\varnothing)$ is a ranking score only.
+$1-P(\varnothing)$ is a ranking score only. The decode rule does not itself
+forbid two kept queries from covering one nucleus; duplicate control comes
+from one-to-one training and grid confinement.
 
 
 
@@ -404,7 +408,7 @@ use the same training procedure. Tiles are $256\times256$ px at
 0.25~\textmu m/px and are trained in batches of 16 in 32-bit precision.
 Training has two stages. The prior is first trained as a segmentation
 network on the rotation's training fold. The detector is then trained on
-the same fold with the frozen prior supplying features and the foreground
+the same fold with the pretrained prior supplying features and the foreground
 map; partway through, the prior is unfrozen except for its prediction head
 (Sec.~\ref{sec:arch}), so its map keeps the pretrained foreground semantics
 while its features adapt to the detector. We optimize with MuSGD at a base
@@ -501,7 +505,7 @@ treated.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_efficiency_frontier.pdf}
-\caption{PanNuke 3-fold bPQ vs.\ model size. Filled markers: this work,
+\caption{PanNuke 3-fold per-image-mean bPQ vs.\ model size. Filled markers: this work,
 $\pm1$ sd over rotations, connected to trace the size/accuracy curve. Open
 circles: post-hoc-assembly methods (NuLite-T$^{\ast}$ quoted under a
 non-held-out protocol).}
@@ -511,12 +515,20 @@ non-held-out protocol).}
 Binary panoptic quality ignores the label: every nucleus counts
 as the same entity, so a matched prediction is correct whenever its
 polygon overlaps a nucleus, whatever its type. The multi-class variant
-computes PQ separately for each nucleus class from the correctly typed
-matches and averages the five class scores, so assigning a nucleus to the
-wrong type lowers the score. We report bPQ as the main score and mPQ
+computes PQ separately for each class present in a tile from the correctly
+typed matches, averages over those classes within the tile, then averages
+the per-image values over tiles, so assigning a nucleus to the wrong type
+lowers the score. The macro mPQ is the mean of the 19 per-tissue mPQ
+values, and the mean of the five per-class columns of
+Table~\ref{tab:perclass} is a third, instance-pooled variant; the three
+differ, and the text names which one it quotes. We report bPQ as the main score and mPQ
 alongside it. Each is aggregated in two ways: the \emph{micro} value is
 the per-image mean over all tiles (the default throughout), and the
-\emph{macro} value is the mean of the 19 per-tissue means. Centroid F1 is
+\emph{macro} value is the mean of the 19 per-tissue means. The compared
+protocol averages per-image scores in the same way, so micro values are
+like-for-like across methods; instance-pooled PQ, in which every nucleus
+carries equal weight rather than every tile, is a different quantity and is
+not reported here. Centroid F1 is
 a separate detection-only measure. Predicted and ground-truth centroids
 are paired one-to-one by minimum total distance, and a pair counts as a
 true positive when the centroids lie within 12 px of each other; unmatched
@@ -657,7 +669,7 @@ Sec.~\ref{sec:deploy}.
 \centering
 \caption{Compute cost. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); GFLOPs include the frozen prior forward for
+polygons or contour samples); GFLOPs include the prior forward for
 the RayCastED variants (7.68--14.99 GFLOPs).}
 \label{tab:compute}
 \small
@@ -704,7 +716,7 @@ run at t12 only.
 \begin{table}[t]
 \centering
 \caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
-variance). GFLOPs include the frozen prior forward. No ranking is
+variance). GFLOPs include the prior forward. No ranking is
 claimed.}
 \label{tab:backbone}
 \small
@@ -743,17 +755,25 @@ all other settings are unchanged. Removing
 the ownership margin lowers bPQ by $0.0085 \pm 0.0006$ (micro; $-0.0060 \pm
 0.0004$ macro), and the loss appears in all three rotations individually
 (spread 0.0011); the effect is roughly $14\times$ the paired standard
-deviation. The loss comes from detection rather than shape. Without the
-margin, segmentation quality improves slightly (bSQ $+0.0023$), while
-detection quality falls (bDQ $-0.0147$), with recall 0.046 lower and
-precision 0.050 higher. Counting what happens to individual nuclei shows the same mechanism
-directly: 447 fewer are matched, 482 more well-formed nuclei are decoded as
-empty, and 482 fewer lack a well-formed query, so many nuclei gain a good
-polygon but then lose the decision. A nucleus is well-formed here when its
-best raw query reaches IoU $>0.5$ with the ground truth; matched nuclei are
-kept with the correct class, suppressed nuclei are decoded as
-$\varnothing$ despite a well-formed polygon, and unmatched nuclei have no
-query above IoU 0.5. The margin therefore does not add
+deviation. The effect is carried by detection. Relative to the margin-off
+arm, the margin raises detection quality by 0.0147 (bDQ) and recall by
+0.046, while precision falls by 0.050 and segmentation quality by 0.0023
+(bSQ): it keeps the one-to-one head from discarding polygons that already
+outline a nucleus, at a small cost in shape and precision. Because
+$\mathrm{PQ} = \mathrm{DQ}\cdot\mathrm{SQ}$ holds per image and both factors
+vary across images, the mean deltas do not multiply exactly, and the product
+of the mean components over-attributes about 0.0015 bPQ; the direction of
+the effect is what the decomposition supports. Counting what happens to individual nuclei shows the same mechanism
+directly. A nucleus is well-formed here when its best raw query reaches IoU
+$>0.5$ with the ground truth. Per arm, 447 fewer nuclei are matched and 482
+more well-formed nuclei are decoded as empty, while the number of nuclei
+without a well-formed query falls by 482. The audit assigns each
+ground-truth nucleus to one of four outcomes: kept with the correct class,
+kept with the wrong class, suppressed to $\varnothing$ despite a well-formed
+polygon, or having no query above IoU 0.5. The counts above are pooled over
+the three audit prefixes and are reported as separate observations rather
+than as a balance, because the wrong-class outcome is not broken out per
+arm. The margin therefore does not add
 recall; it keeps the one-to-one head from discarding polygons that are
 already correct.
 
@@ -766,8 +786,10 @@ negative ($-0.0030 \pm 0.0003$; $-0.0022 \pm 0.0014$ macro) and
 trades recall for precision without improving shape. Removing the
 foreground-map scalar from the classification head has no measurable effect
 ($+0.0009 \pm 0.0020$; $+0.0004 \pm 0.0010$ macro), and its sign changes
-from fold to fold. Together, these results place the prior's contribution
-in the attention path rather than in the classification decision.
+from fold to fold. With three folds and a paired sd of 0.0020, the
+interval of this arm spans the effects measured for the other arms; we
+therefore read it as undecided rather than as zero, and the attention arm,
+not the scalar, is what is resolved.
 
 For the three consistent arms, the paired standard deviation of the delta
 is 0.0003--0.0006, seven to fourteen times smaller than the spread across
@@ -894,10 +916,13 @@ post-processing-free ownership is achievable at 6--10M parameters: the
 ownership margin alone carries the decision, worth 0.0085 bPQ, and
 without it the model fails in the same way as the NMS-rescued pipelines
 it replaces, with well-formed polygons losing to the empty column. Second, a
-frozen segmentation prior helps geometrically but not through the decision
-path: the map earns its place as a cross-attention level and is hurt by
-direct supervision, which suggests the prior should remain a frozen
-feature supplier rather than a jointly trained objective. Third, the
+pretrained segmentation prior improves geometry: the map earns its place as
+a cross-attention level, and direct supervision of it is negative. The
+classification-head scalar shows no measurable effect at our power, so we
+read the prior's contribution as resolved through attention and undetected
+through the scalar, not as evidence that the decision path is untouched;
+the prior should stay a pretrained feature supplier rather than a supervised
+objective. Third, the
 remaining gap to LSP-DETR is concentrated in the foreground decision, not
 in polygon quality (bSQ is flat across all 12 runs) and not in
 representation capacity: future work on this model family should target
@@ -910,7 +935,10 @@ variance; seed noise has never been measured. Mechanism arms are t12-only,
 licensed by backbone insensitivity. Classification errors are untouched by
 every mechanism tried, and Table~\ref{tab:perclass} quantifies them.
 Per-nucleus audits cover the first 384 sorted tiles per fold (deterministic
-prefix), not the full fold. The deployment numbers are latency-only until
+prefix), not the full fold. The prior is frozen only during the first
+training stage and is fine-tuned with the detector afterwards (except its
+prediction head), so the mechanism arms test a pretrained-then-adapted
+prior, not a permanently frozen one. The deployment numbers are latency-only until
 the deployed engines are re-verified through the evaluation chain.
 
 \section{Conclusion}
@@ -918,7 +946,7 @@ In the lightweight regime, nuclei segmentation has so far forced a
 choice: accuracy through scale, or a small model whose instances are
 assembled after the network. RayCastED shows the choice is not forced: a
 one-to-one query head with an explicit empty column,
-margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
+margin-driven ownership, and a pretrained foreground prior delivers 0.636 bPQ at
 6--10M parameters in a single forward pass, with measured edge latency and
 no post-processing anywhere. What carries the design is the margin that keeps well-formed polygons out
 of the empty column; what remains open is the decision itself, not polygon
