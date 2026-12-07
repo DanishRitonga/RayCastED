@@ -143,11 +143,10 @@ matched queries that keep a higher empty logit than their true class.
 
 RayCastED's first contribution is this frontier position at a fraction of
 the cost: 10.03M parameters and 24.97 GFLOPs reach $0.6362 \pm 0.0047$ bPQ
-on PanNuke 3-fold CV under LSP-DETR's protocol (0.6340 at 6.20M)---22\% of
+on PanNuke 3-fold CV under LSP-DETR's protocol (0.6340 at 6.20M): 22\% of
 the size of the only other post-processing-free method in our comparison,
-for a 0.039 bPQ
-deficit---and within 0.020 of the closest post-processing-dependent model,
-at 28\% of that model's parameters. The
+0.039 bPQ below it, and within 0.020 of the closest
+post-processing-dependent model, at 28\% of that model's parameters. The
 second contribution is the edge measurement: 20.2--23.0 ms/image (TensorRT
 FP16, batch 8, Jetson Orin Nano 8GB), with an ONNX graph that contains only
 raw decoder outputs, so the no-assembly claim holds in deployment, not just
