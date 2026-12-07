@@ -689,6 +689,7 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 
 
 \subsection{Ablation Study}
+\label{sec:abl}
 
 
 
@@ -726,24 +727,19 @@ Variant & Params & GFLOPs & bPQ & mPQ \\
 \centering
 \includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
 \caption{Paired mechanism deltas against the rotation-matched t12 control
-(baseline = 0). Markers: $\Delta$macro bPQ and $\Delta$macro mPQ (both macro,
-$\pm$ paired sd), in units of $10^{-3}$; the micro bPQ deltas are quoted
-in the text. Arms, top to bottom:
-(i) ownership margin off, i.e.\ the margin term of
-Sec.~\ref{sec:loss} removed; (ii) map off the cross-attention levels, i.e.\
-the foreground map no longer serves as the fourth deformable
-cross-attention level; (iii) map supervision on, i.e.\ direct Euclidean-distance-transform (EDT)
-$L_1$ supervision of the foreground map added; (iv) map off the score head,
-i.e.\ the foreground-map scalar removed from the classification head. Each
-arm changes exactly one mechanism; the backbone and all other settings are
-unchanged. Only the ownership-margin arm shows a large and consistent
-effect; the score-head arm is indistinguishable from zero and changes sign
-across folds.}
+(baseline 0): macro bPQ and macro mPQ, $\pm$ paired sd, in units of
+$10^{-3}$. Arms (i)--(iv), top to bottom, are defined in
+Sec.~\ref{sec:abl}; the micro bPQ deltas are quoted in the text.}
 \label{fig:deltas}
 \end{figure}
 
 In the mechanism ablations (Fig.~\ref{fig:deltas}), each arm changes one
-component and is compared with its own rotation-matched control. Removing
+component against its rotation-matched t12 control. Top to bottom, the arms
+remove the ownership margin of Sec.~\ref{sec:loss} (i), drop the foreground
+map as the fourth deformable cross-attention level (ii), add direct
+Euclidean-distance-transform (EDT) $L_1$ supervision of the map (iii), and
+remove the map's scalar from the classification head (iv); the backbone and
+all other settings are unchanged. Removing
 the ownership margin lowers bPQ by $0.0085 \pm 0.0006$ (micro; $-0.0060 \pm
 0.0004$ macro), and the loss appears in all three rotations individually
 (spread 0.0011); the effect is roughly $14\times$ the paired standard
