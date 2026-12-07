@@ -670,8 +670,9 @@ Sec.~\ref{sec:deploy}.
 \centering
 \caption{Compute cost. Complexity classes as classified in
 \cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); GFLOPs include the prior forward for
-the RayCastED variants (7.68--14.99 GFLOPs).}
+polygons or contour samples); GFLOPs include the prior forward. The
+RayCastED row is the t12 baseline; the backbone sweep is
+Table~\ref{tab:backbone}.}
 \label{tab:compute}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -687,10 +688,7 @@ HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$
 LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ \\
 NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ \\
 \midrule
-\textbf{RayCastED t8}  & \textbf{6.20M}  & \textbf{16.69} & $O(n)$ \\
-\textbf{RayCastED t12} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ \\
-\textbf{RayCastED s12} & \textbf{11.95M} & \textbf{26.58} & $O(n)$ \\
-\textbf{RayCastED sa12}& \textbf{14.06M} & \textbf{27.15} & $O(n)$ \\
+\textbf{RayCastED} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -795,7 +793,10 @@ not the scalar, is what is resolved.
 For the three consistent arms, the paired standard deviation of the delta
 is 0.0003--0.0006, seven to fourteen times smaller than the spread across
 runs. This is why an effect of about 0.003 is resolvable at all: every arm
-is evaluated on the same three held-out folds as its control.
+is evaluated on the same three held-out folds as its control. With $n=3$ we report the fold variance
+and no confidence interval or significance test, and an effect is claimed
+only where its paired standard deviation is an order of magnitude below the
+effect itself.
 
 \subsection{Failure Analysis: The Foreground Decision}
 \label{sec:failure}
