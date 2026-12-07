@@ -688,6 +688,12 @@ sd there is $\pm0.050$ bPQ) and sits in the range of published Dead-class
 PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
 Table~\ref{tab:perclass}).
 
+Not every error is a foreground decision. A second group is
+classification: among matched nuclei the wrong class is predicted for
+27.2\% in Connective tissue, 17.4\% Inflammatory, 22.5\% Dead, 9.1\%
+Neoplastic and 10.0\% Epithelial, 3,188 type-wrong nuclei across the
+pooled audits, and no mechanism tried reduced this group.
+
 
 
 
@@ -787,14 +793,14 @@ of the mean components over-attributes about 0.0015 bPQ; the direction of
 the effect is what the decomposition supports. Counting what happens to individual nuclei shows the same mechanism
 directly. A nucleus is well-formed here when its best raw query reaches IoU
 $>0.5$ with the ground truth. Per arm, 447 fewer nuclei are matched and 482
-more well-formed nuclei are decoded as empty, while the number of nuclei
+more well-formed nuclei are decoded as empty (457--514 per rotation), while the number of nuclei
 without a well-formed query falls by 482. The audit assigns each
 ground-truth nucleus to one of four outcomes: kept with the correct class,
 kept with the wrong class, suppressed to $\varnothing$ despite a well-formed
-polygon, or having no query above IoU 0.5. The counts above are pooled over
-the three audit prefixes and are reported as separate observations rather
-than as a balance, because the wrong-class outcome is not broken out per
-arm. The margin therefore does not add
+polygon, or having no query above IoU 0.5. The counts above are means over
+the three rotations (each arm auditing its own rotation's prefix), and are
+reported as separate observations rather than as a balance, because the
+wrong-class outcome is not broken out per arm. The margin therefore does not add
 recall; it keeps the one-to-one head from discarding polygons that are
 already correct.
 
@@ -838,14 +844,6 @@ decision boundary. Most suppressed nuclei lie far from the boundary
 \label{fig:margin}
 \end{figure}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_suppression_nomargin.pdf}
-\caption{Good-polygon nuclei suppressed to $\varnothing$: control vs.\
-ownership margin off. Removing it lets 457--514 more well-formed
-polygons per rotation die in the empty column.}
-\label{fig:counts}
-\end{figure}
 
 Across all 12 runs (4 backbones $\times$ 3 rotations), bSQ is flat
 (0.8014--0.8089): polygon shape is not the bottleneck. The dominant failure
@@ -879,13 +877,7 @@ with IoU above 0.8 are suppressed with large negative margins. The failure
 is therefore in the decision the model has learned, not in its polygons
 and not in the threshold. The design response is to supervise that
 decision directly, which the ownership margin of Sec.~\ref{sec:loss}
-does. Fig.~\ref{fig:counts} gives the complementary comparison: without
-the margin term, 457--514 more well-formed polygons per rotation die in
-the empty column. Classification errors form a second group
-(\emph{wrong\_type}); Table~\ref{tab:perclass_prf} quantifies them per
-class, and no mechanism tried reduced them (Connective 27.2\% of matched
-nuclei type-wrong, Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%,
-Epithelial 10.0\%; 3,188 in total across the pooled audits). This points
+does. This points
 to the one-to-one decision rule itself, not to representation capacity:
 capacity changes (decoder geometry over 18 configurations, spread
 0.0032 bPQ, with rankings not transferring across widths) and matcher-cost
