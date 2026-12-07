@@ -550,6 +550,20 @@ protocol caveat, that is the concrete price of deleting the post-processing
 stage. Fig.~\ref{fig:frontier} places the model on the accuracy/size
 frontier, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.
 
+\suppressfloats[t]
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
+\caption{Per-tissue qualitative results on the held-out fold (rotation
+$r_1$, t12 baseline). For each tissue: left, ground truth; right, model
+prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
+deduplication). We show the tile whose per-tile bPQ is closest to that
+tissue's 75th percentile among tiles with $\geq18$ nuclei; the
+$128\times128$ px crop is the window containing the most fully contained
+ground-truth nuclei. Outlines are colored by nucleus class.}
+\label{fig:tissue}
+\end{figure*}
+
 \begin{table*}[t]
 \centering
 \caption{Per-category detection performance (precision, recall, centroid
@@ -576,7 +590,6 @@ LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \
 \bottomrule
 \end{tabular*}
 \end{table*}
-
 \begin{table}[t]
 \centering
 \caption{Per-category PQ, 3-fold PanNuke, in percent ($\times100$ of the
@@ -600,18 +613,6 @@ LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
 \bottomrule
 \end{tabular*}
 \end{table}
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
-\caption{Per-tissue qualitative results on the held-out fold (rotation
-$r_1$, t12 baseline). For each tissue: left, ground truth; right, model
-prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
-deduplication). We show the tile whose per-tile bPQ is closest to that
-tissue's 75th percentile among tiles with $\geq18$ nuclei; the
-$128\times128$ px crop is the window containing the most fully contained
-ground-truth nuclei. Outlines are colored by nucleus class.}
-\label{fig:tissue}
-\end{figure*}
 
 
 
