@@ -16,6 +16,11 @@
 \definecolor{bpqbg}{RGB}{252,240,233}
 \setcounter{dbltopnumber}{3}
 \raggedbottom
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{10\p@}
+\setlength{\@fpbot}{0pt \@plus 1fil}
+\makeatother
 \renewcommand{\dbltopfraction}{0.95}
 
 \graphicspath{{fig/}{../docs/paper/}}
@@ -586,7 +591,7 @@ the second best.}
 \label{tab:perclass_prf}
 \footnotesize
 \setlength{\tabcolsep}{2.6pt}
-\renewcommand{\arraystretch}{1.14}
+\renewcommand{\arraystretch}{1.22}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l*{15}{c}}
 \toprule
  & \multicolumn{3}{c}{Neoplastic} & \multicolumn{3}{c}{Inflammatory} & \multicolumn{3}{c}{Connective} & \multicolumn{3}{c}{Dead} & \multicolumn{3}{c}{Epithelial} \\
@@ -612,7 +617,6 @@ RayCastED rows: mean $\pm$ sd over rotations, set in bold to mark them
 (no cell-level ranking is marked). Centroid F1 appears per category
 in Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
-\vspace{0.5\baselineskip}
 
 \setlength{\tabcolsep}{3pt}
 \renewcommand{\arraystretch}{1.0}
@@ -636,7 +640,6 @@ polygons or contour samples); GFLOPs include the prior forward. The
 RayCastED row is the t12 baseline; the backbone sweep is
 Table~\ref{tab:backbone}.}
 \label{tab:compute}
-\vspace{0.5\baselineskip}
 
 \scriptsize
 \setlength{\tabcolsep}{3pt}
