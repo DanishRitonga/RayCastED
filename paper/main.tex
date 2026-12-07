@@ -84,7 +84,7 @@ one-to-one assignment, edge deployment, panoptic quality.
 
 \section{Introduction}
 
-Nuclei segmentation is the entry point of computational pathology (tumor
+Nuclei segmentation is a prerequisite for computational pathology (tumor
 grading, cellular composition, tumor-infiltrating-lymphocyte (TIL) scoring
 \cite{basu2024survey}), and it is increasingly expected to run where the
 slides are: on machines co-located with the scanner, not on GPU clusters.
@@ -124,15 +124,15 @@ CPU the network just vacated. The published whole-slide-image (WSI) timings
 range from 1.42 s/mm$^2$ (StarDist) to 21.2 s/mm$^2$ (CPP-Net)
 \cite{pekar2026lsp}, a $15\times$ spread across models of nearly identical
 network cost that is consistent with assembly-chain cost. On the PanNuke
-frontier, every sub-45M model in our comparison pays this tax; before this
-work, the only post-processing-free method was 45M.
+frontier, every sub-45M model listed in our comparison pays this tax; before
+this work, the only post-processing-free method was 45M.
 
 This paper presents RayCastED as an alternative: a lightweight model whose
 detection, ownership, and segmentation decisions are all made inside a
 single forward pass, with no multi-stage hand-off and no post-hoc assembly
 of any kind. The \emph{frozen foreground prior} is a U-Net trained
 beforehand, per rotation (i.e., per cross-validation round;
-Sec.~\ref{sec:dataset}), as a foreground--background separation oracle that
+Sec.~\ref{sec:dataset}) to separate foreground from background, and it
 supplies multi-scale features and a foreground map; its assembly pathway is
 deleted. The \emph{one-to-one query decoder} with 400 fixed grid queries
 removes the need for a deduplication stage by construction \cite{pekar2026lsp}. The
@@ -183,31 +183,29 @@ that prior is actually for. Transformers have also been applied to nuclei
 directly, for detection \cite{obeid2022nucdetr} and for efficient
 \mbox{WSI} inference \cite{pina2024celldetr}, and energy efficiency has
 become an explicit design goal in cell segmentation
-\cite{horst2026cellvitpp}. In one-stage detection, one-to-one assignment
-removes the need for NMS; SAP-DETR \cite{liu2023sapdetr} popularized dense
-query grids with local refinement, which LSP-DETR and this work both build
-on. We extend this to instance segmentation, where the decision is not only
-``which query owns this nucleus'' but ``does anything exist here''; the
-margin acts directly on the latter.
+\cite{horst2026cellvitpp}. In one-stage detection, one-to-one assignment removes the need for NMS;
+SAP-DETR \cite{liu2023sapdetr} popularized dense query grids with local
+refinement, which LSP-DETR and this work both build on. Instance
+segmentation adds a second question to ``which query owns this nucleus'':
+``does anything exist here''. The margin acts on the latter.
 
 \begin{figure*}[t]
 \centering
-\fbox{\parbox[c][0.40\textwidth][c]{0.46\textwidth}{\centering
-\small (a) Architecture figure (drawn manually)}}
-\hfill
-\fbox{\parbox[c][0.40\textwidth][c]{0.46\textwidth}{\centering
-\small (b) Layer detail figure (drawn manually)}}
+\includegraphics[width=0.74\textwidth]{RayCastED.png}\hfill
+\includegraphics[width=0.235\textwidth]{RayCastED-decoder.png}
 \caption{RayCastED. (a) Overview: the frozen foreground prior (Sec.~\ref{sec:arch})
 supplies $b_3$--$b_5$ features through DW-PW adapters and a foreground map
 that acts as a fourth cross-attention level plus a classification-head
 scalar; five deformable decoder layers (three shared weight groups) refine
-400 fixed grid queries into radial polygons; a query is kept only when a
-real class argmax exceeds the explicit empty column. (b) One decoder layer:
-self-attention (over $Q,K,V$ with position encodings) $\rightarrow$ Norm
-$\rightarrow$ cross-attention over the feature levels ($b_3,b_4,b_5$ + map)
-$\rightarrow$ Norm $\rightarrow$ FFN $\rightarrow$ Norm, with residual
-paths; per-layer heads ($W_c$ for class, MLPs for position and radius) are
-supervised auxiliarily.}
+400 fixed grid queries into radial polygons, with the inter-layer recast
+between layers 3 and 4; a query is kept only when a real class argmax
+exceeds the explicit empty column. (b) One decoder layer: positional
+embeddings are added to the queries and keys of self-attention;
+cross-attention is deformable over the feature levels ($b_3,b_4,b_5$ plus
+the foreground map); per-layer heads ($W_c$ for class, MLPs for position
+and radius) read the final normalized content, the class head also receives
+the map's logit at the query, and the output $c^i$ is the score that the
+empty column competes with.}
 \label{fig:arch}
 \end{figure*}
 
@@ -234,10 +232,10 @@ quality is measurable without rasterization, and the output size is fixed
 regardless of nucleus count.
 
 A modified NuLite U-Net \cite{ronneberger2015unet,tommasino2026nulite} is
-first trained alone, per rotation, as a foreground--background separation
-oracle on the training fold; its instance-assembly pathway is deleted. The
+first trained alone, per rotation, to separate foreground from background
+on the training fold; its instance-assembly pathway is deleted. The
 detector is a hybrid FastViT backbone \cite{vasu2023fastvit} with a
-deformable query decoder, and it consumes the prior's outputs in two ways.
+deformable query decoder. It consumes the prior's outputs in two ways.
 Depthwise--pointwise (DW-PW) fusion adapters tap the raw encoder--decoder
 fusion concatenations \emph{before} upsampling (at strides 8, 16, and 32)
 and restore the native levels: $b_3/b_4/b_5$ at strides 4/8/16, projected
@@ -249,7 +247,7 @@ and the per-query locator can still resolve them. The foreground map serves as a
 cross-attention level, and as the foreground-map scalar in the
 classification head. The prior starts frozen and is later unfrozen except for its prediction
 head, so the map keeps the pretrained foreground semantics while its
-features adapt to the detector. Each rotation uses the oracle trained on
+features adapt to the detector. Each rotation uses the prior trained on
 its own train fold; the binding is recorded in the checkpoint and
 re-checked at load time.
 
@@ -517,11 +515,11 @@ the art under LSP-DETR's 3-fold protocol. Our t12 (FastViT-T12 backbone)
 sits 0.039 micro bPQ below LSP-DETR at 22\% of its parameters (0.675 vs.\
 0.6362); at the macro level the gap is 2.2 points (67.5 vs.\ 65.3, the
 Avg.\ row of Table~\ref{tab:tissue}). The tissue ordering is
-stable (Colon and Lung lowest, Liver and Bladder highest), and RayCastED
-trails the best comparator on every tissue by 2.1--4.9 points, with the
-smallest gaps on Bile Duct and Kidney and the largest on Thyroid, Uterus,
-and Ovarian; the deficit is uniform across tissues rather than concentrated
-in a few hard ones. The closest post-processing-dependent model
+stable (Colon and Lung lowest, Liver and Bladder highest). RayCastED trails
+the best comparator on every tissue by 2.1--4.9 points, with the smallest
+gaps on Bile Duct and Kidney and the largest on Thyroid, Uterus, and
+Ovarian. The deficit is therefore uniform across tissues rather than
+concentrated in a few hard ones. The closest post-processing-dependent model
 (HoVer-NeXt, 0.656) is 0.020 above, with RayCastED at 28\% of its
 parameters. NuLite-T, at near-equal parameters (12.05M vs.\ 10.03M, same
 FastViT encoder family), reaches 0.670 \emph{with} watershed; under the
@@ -614,9 +612,8 @@ ground-truth nuclei. Outlines are colored by nucleus class.}
 
 
 
-Table~\ref{tab:perclass_prf} reports the full per-category precision,
-recall, and centroid F1, and Table~\ref{tab:perclass} reports per-category
-PQ. Despite the aggregate bPQ gap, the per-class centroid-F1 profile is
+Table~\ref{tab:perclass_prf} reports per-category precision, recall, and
+centroid F1; Table~\ref{tab:perclass} reports per-category PQ. Despite the aggregate bPQ gap, the per-class centroid-F1 profile is
 competitive: Dead F1 0.492 matches HoVer-NeXt and exceeds LSP-DETR (0.474),
 LKCell (0.391), and CellViT (0.363); Inflammatory 0.683 trails LSP-DETR
 (0.697) and leads CellViT/LKCell ($\approx$0.59); Connective 0.602 trails
@@ -812,12 +809,12 @@ cutoff could recover. If margins are large and negative, the model has
 confidently preferred ``nothing here'' although its polygon is correct.
 
 The pooled audit covers the first 384 sorted tiles of each held-out fold
-(8.9--9.2k ground-truth nuclei). Fig.~\ref{fig:margin} plots every
-suppressed nucleus: polygon IoU on the horizontal axis, decision margin on
-the vertical axis. The dotted line at 0.5 is the IoU at which a polygon
-counts as matching a nucleus and the dashed line at zero is the decision
-boundary, so every plotted point is a correctly outlined nucleus that lost
-the decision. Two observations follow. First, the suppressions are not near-ties: margins lie well below
+(8.9--9.2k ground-truth nuclei); Fig.~\ref{fig:margin} plots every
+suppressed nucleus, with polygon IoU on the horizontal axis and decision
+margin on the vertical axis. The dotted line at 0.5 is the IoU at which a
+polygon counts as matching a nucleus, and the dashed line at zero is the
+decision boundary, so every plotted point is a correctly outlined nucleus
+that lost the decision. Two observations follow. First, the suppressions are not near-ties: margins lie well below
 zero, with a median of $-1.7$ and a minimum of $-9.9$. Recovering these
 nuclei by relaxing a decode cutoff would require an extremely permissive
 threshold, which would also keep queries that are empty for good reason.
@@ -847,14 +844,12 @@ decode contract is reproduced host-side and is constant-cost: there is
 nothing to post-process except rasterization and evaluator-side overlap
 resolution. Table~\ref{tab:deploy} compares the two execution backends
 we measured on a Jetson Orin Nano 8GB (batch 8, network-only; mean
-$\pm$ sd over the three rotations). ONNX Runtime
-CPU execution is impractical at the edge: 341--467 ms/image
-(2--3~img/s),
-with a p95 tail that deviates from the mean by up to 25 ms/image. TensorRT
-FP16 runs the same graphs at 20.2 ms/image for t8 and 23.0 ms/image for
-t12 (49.6 and 43.4~img/s), a $16.9\times$ and $20.3\times$ speedup over
-ONNX Runtime CPU, with p95 within $0.1$~ms/image of the mean and about
-$2.5$~GB of device memory. For scale: the comparators' published
+$\pm$ sd over the three rotations). ONNX Runtime CPU execution is impractical at the edge: 341--467 ms/image
+(2--3~img/s), with a p95 tail up to 25 ms/image above the mean. TensorRT
+FP16 runs the same graphs at 20.2 ms/image for t8 and 23.0 ms/image for t12
+(49.6 and 43.4~img/s), a $16.9\times$ and $20.3\times$ speedup over ONNX
+Runtime CPU. Its p95 stays within $0.1$~ms/image of the mean, and the
+engines use about $2.5$~GB of device memory. For scale: the comparators' published
 whole-slide timings (TCGA, H100) range from 1.42 s/mm$^2$ (StarDist) to
 21.2 s/mm$^2$ (CPP-Net), with post-processing included where reported
 \cite{pekar2026lsp}; ours has no post-processing to include.
@@ -883,7 +878,8 @@ RayCastED t12 & TRT FP16 & $23.0 \pm 0.1$ & 2470--2526 MB \\
 
 \section{Discussion}
 
-The results support three statements about the lightweight regime. First,
+Three results about the lightweight regime follow from the experiments.
+First,
 post-processing-free ownership is achievable at 6--10M parameters: the
 ownership margin alone carries the decision, worth 0.0085 bPQ, and
 without it the model fails in the same way as the NMS-rescued pipelines
@@ -917,9 +913,6 @@ margin-driven ownership, and a frozen foreground prior delivers 0.636 bPQ at
 no post-processing anywhere. What carries the design is the margin that keeps well-formed polygons out
 of the empty column; what remains open is the decision itself, not polygon
 quality or representation.
-
-\section*{Acknowledgment}
-\textit{[TODO if needed]}
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
