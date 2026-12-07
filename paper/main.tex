@@ -74,7 +74,7 @@ empty column, while the prior acts through attention ($-0.0038$ as a
 cross-attention level) and direct supervision of the map is negative. The
 residual gap localizes to the one-to-one decision rule, not representation:
 segmentation quality (bSQ) is flat across all 12 runs. On a Jetson Orin Nano,
-the exported ONNX graph runs at 20.0--23.2 ms/image (TensorRT FP16) with
+the exported ONNX graph runs at 20.2--23.0 ms/image (TensorRT FP16) with
 nothing to post-process.
 \end{abstract}
 
@@ -148,7 +148,7 @@ the size of the only other post-processing-free method in our comparison,
 for a 0.039 bPQ
 deficit---and within 0.020 of the closest post-processing-dependent model,
 at 28\% of that model's parameters. The
-second contribution is the edge measurement: 20.0--23.2 ms/image (TensorRT
+second contribution is the edge measurement: 20.2--23.0 ms/image (TensorRT
 FP16, batch 8, Jetson Orin Nano 8GB), with an ONNX graph that contains only
 raw decoder outputs, so the no-assembly claim holds in deployment, not just
 in training.
