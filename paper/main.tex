@@ -152,7 +152,8 @@ raw decoder outputs, so the no-assembly claim holds in deployment, not just
 in training.
 
 Beyond these two contributions, the paper isolates the mechanisms that make
-the regime work. Paired 3-fold ablations with cohort-level reading show
+the regime work. Paired 3-fold ablations, read against what happens to individual nuclei,
+show
 that the ownership margin is load-bearing ($-0.0085 \pm 0.0006$), that
 the frozen prior acts through geometry and not through the decision path,
 and that direct map supervision is negative. The paper also diagnoses the residual gap: polygon quality is
@@ -226,24 +227,27 @@ mean IoU 0.908 at 64 rays (median 0.925), against 0.881 at 16 and 0.901 at
 achieved value sits well above the bSQ the trained model reaches
 (0.80--0.81); the polygon basis is therefore not the binding constraint. The detector emits two
 tensors: polygons $(B, 400, 66)$ for a batch of $B$ tiles (i.e.\ $cx, cy,
-d_0,\ldots,d_{63}$) and class logits $(B, 400, 6)$ (five nucleus classes
-plus an explicit empty column, independent sigmoid heads). Per-instance
-quality is measurable without rasterization, and the output size is fixed
-regardless of nucleus count.
+d_0,\ldots,d_{63}$) and class scores $(B, 400, 6)$, one per nucleus class plus an
+explicit empty column, from independent sigmoid heads (we call these raw,
+pre-sigmoid scores \emph{logits}). Each polygon can be compared with the
+annotation directly, without rendering it into a mask, and the output size
+does not depend on how many nuclei a tile contains.
 
 A modified NuLite U-Net \cite{ronneberger2015unet,tommasino2026nulite} is
 first trained alone, per rotation, to separate foreground from background
 on the training fold; its instance-assembly pathway is deleted. The
 detector is a hybrid FastViT backbone \cite{vasu2023fastvit} with a
 deformable query decoder. It consumes the prior's outputs in two ways.
-Depthwise--pointwise (DW-PW) fusion adapters tap the raw encoder--decoder
-fusion concatenations \emph{before} upsampling (at strides 8, 16, and 32)
-and restore the native levels: $b_3/b_4/b_5$ at strides 4/8/16, projected
-to the decoder's hidden width of 192. Restoring the stride keeps the
-decoder's input geometry identical to the fully trainable variant, so the
-frozen-prior substitution changes the feature source but not the head, and
-it keeps the finest level at stride 4, where nuclei span only a few cells
-and the per-query locator can still resolve them. The foreground map serves as a fourth deformable
+Three depthwise--pointwise (DW-PW) fusion adapters read the U-Net's
+decoder inputs, the point where the upsampled context meets the encoder
+skip and before the next convolution, at strides 8, 16, and 32 (a stride of
+$s$ means one vector per $s\times s$ pixels). Each adapter smooths the
+tensor with a depthwise convolution, narrows it with a pointwise one, and
+doubles the resolution, delivering $b_3/b_4/b_5$ at strides 4/8/16,
+projected to 192 channels. Matching the three scales of the fully
+trainable variant means the frozen prior changes only where the features
+come from, not what the head sees; the finest scale, stride 4, keeps a
+nucleus only a few cells wide, so the query can still locate it. The foreground map serves as a fourth deformable
 cross-attention level, and as the foreground-map scalar in the
 classification head. The prior starts frozen and is later unfrozen except for its prediction
 head, so the map keeps the pretrained foreground semantics while its
@@ -265,9 +269,9 @@ $q \leftarrow q + g\,W_z z$, where $W_z$ is a zero-initialized projection,
 so the module starts as an exact identity and learns to move content only
 where the local evidence supports it. The gate $g$ reads the query content,
 the stencil's mean foreground evidence, and the query's current
-empty-column probability. All three enter detached from the gradient, so
-the routing signal cannot be improved by manipulating the update it
-routes. Cell confinement
+empty-column probability. All three are treated as constants (no gradient flows
+through them), so the routing signal cannot be improved by manipulating the
+update it routes. Cell confinement
 keeps each centroid inside its grid cell. At inference, a query is kept iff
 a real-class argmax beats the empty column $\varnothing$;
 $1-P(\varnothing)$ is a ranking score only.
@@ -330,7 +334,8 @@ Std. & 4.0 & 3.7 & 5.0 & 3.3 & 5.2 & 3.5 & 4.1 & 3.2 & 4.7 & 3.3 & 4.6 & 3.0 & 4
 \subsection{Bipartite Matching}
 \label{sec:matching}
 
-Matching is Hungarian, per image, class-aware, in LSP-DETR's cost form:
+Matching solves a one-to-one assignment per image with the Hungarian
+algorithm, class-aware, in LSP-DETR's cost form:
 \begin{equation}
 \begin{split}
 C = {}& C_{\text{focal}} + \lVert \Delta \text{centroid}\rVert_1 \\
@@ -424,7 +429,7 @@ tissues, 5 classes; folds of 2,656/2,523/2,722 tiles. Three rotations
 \rightarrow$ fold 1, $r_2 \rightarrow$ fold 2, $r_3 \rightarrow$ fold 3),
 each with its own prior trained on that rotation's training fold. All runs
 use the same training procedure. Tiles are $256\times256$ px at
-0.25~\textmu m/px and are trained in batches of 16 in single precision.
+0.25~\textmu m/px and are trained in batches of 16 in 32-bit precision.
 Training has two stages. The prior is first trained as a segmentation
 network on the rotation's training fold. The detector is then trained on
 the same fold with the frozen prior supplying features and the foreground
@@ -621,8 +626,8 @@ HoVer-NeXt (0.646) and LSP-DETR (0.627) but leads CellViT/LKCell (0.535);
 Neoplastic (0.722) and Epithelial (0.736) sit within 0.03 of the best.
 Per-category PQ does not follow: the same divergence between detection
 quality and category-level PQ that LSP-DETR observed in its own results. Dead is
-fold-noise-dominated (65--97 images per fold contain Dead;
-our sd there is $\pm0.050$ bPQ) and sits in the band of published Dead-class
+dominated by fold-to-fold noise (65--97 images per fold contain Dead; our
+sd there is $\pm0.050$ bPQ) and sits in the range of published Dead-class
 PQ collapses (0.128 vs.\ 0.130--0.155 across the comparators in
 Table~\ref{tab:perclass}).
 
@@ -736,14 +741,14 @@ the ownership margin lowers bPQ by $0.0085 \pm 0.0006$ (micro; $-0.0060 \pm
 deviation. The loss comes from detection rather than shape. Without the
 margin, segmentation quality improves slightly (bSQ $+0.0023$), while
 detection quality falls (bDQ $-0.0147$), with recall 0.046 lower and
-precision 0.050 higher. The cohort audit shows the same mechanism directly:
-447 fewer nuclei are matched, 482 more well-formed nuclei are decoded as
-empty, and 482 fewer nuclei lack a well-formed query, meaning that many
-nuclei gain a good polygon but then lose the decision. Here a nucleus is
-well-formed when its best raw query reaches IoU $>0.5$ with the ground
-truth; matched nuclei are kept with the correct class, suppressed nuclei
-are decoded as $\varnothing$ despite a well-formed polygon, and unmatched
-nuclei have no query above IoU 0.5. The margin therefore does not add
+precision 0.050 higher. Counting what happens to individual nuclei shows the same mechanism
+directly: 447 fewer are matched, 482 more well-formed nuclei are decoded as
+empty, and 482 fewer lack a well-formed query, so many nuclei gain a good
+polygon but then lose the decision. A nucleus is well-formed here when its
+best raw query reaches IoU $>0.5$ with the ground truth; matched nuclei are
+kept with the correct class, suppressed nuclei are decoded as
+$\varnothing$ despite a well-formed polygon, and unmatched nuclei have no
+query above IoU 0.5. The margin therefore does not add
 recall; it keeps the one-to-one head from discarding polygons that are
 already correct.
 
@@ -825,7 +830,7 @@ and not in the threshold. The design response is to supervise that
 decision directly, which the ownership margin of Sec.~\ref{sec:loss}
 does. Fig.~\ref{fig:counts} gives the complementary comparison: without
 the margin term, 457--514 more well-formed polygons per rotation die in
-the empty column. Classification errors form the second cohort
+the empty column. Classification errors form a second group
 (\emph{wrong\_type}); Table~\ref{tab:perclass_prf} quantifies them per
 class, and no mechanism tried reduced them (Connective 27.2\% of matched
 nuclei type-wrong, Inflammatory 17.4\%, Dead 22.5\%, Neoplastic 9.1\%,
@@ -892,14 +897,14 @@ remaining gap to LSP-DETR is concentrated in the foreground decision, not
 in polygon quality (bSQ is flat across all 12 runs) and not in
 representation capacity: future work on this model family should target
 the matching objective and the classification head (the \emph{wrong\_type}
-cohort) rather than decoder capacity.
+errors) rather than decoder capacity.
 
 The study has limitations. The gap to LSP-DETR is open ($-0.039$ bPQ); we
 claim the contract and the cost, not parity. sd throughout is fold
 variance; seed noise has never been measured. Mechanism arms are t12-only,
 licensed by backbone insensitivity. Classification errors are untouched by
 every mechanism tried, and Table~\ref{tab:perclass} quantifies them.
-Cohort audits cover the first 384 sorted tiles per fold (deterministic
+Per-nucleus audits cover the first 384 sorted tiles per fold (deterministic
 prefix), not the full fold. The deployment numbers are latency-only until
 the deployed engines are re-verified through the evaluation chain.
 
