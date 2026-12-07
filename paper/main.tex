@@ -719,18 +719,6 @@ Sec.~\ref{sec:deploy}.
 \subsection{Ablation Study}
 \label{sec:abl}
 
-
-
-Table~\ref{tab:backbone} sweeps the backbone. Across the four FastViT
-variants, bPQ varies by only 0.0033, whereas moving a fixed backbone to
-another rotation moves it by up to 0.010. The rotations order the results
-consistently ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319), and fold 2
-is the hardest. We therefore do not claim a best backbone; the sweep shows
-insensitivity to that choice, which is why every mechanism arm below is
-run at t12 only.
-
-
-
 \begin{table}[t]
 \centering
 \caption{Backbone sweep (mean $\pm$ sd over the three rotations; sd is fold
@@ -749,19 +737,33 @@ Variant & Params & GFLOPs & bPQ & mPQ \\
 \textbf{RayCastED sa12}  & 14.06M & 27.15 & \makecell{0.6373\\$\pm$0.0028} & \makecell{0.4591\\$\pm$0.0054} \\
 \bottomrule
 \end{tabular*}
+\vspace{0.9\baselineskip}
+\includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
+\refstepcounter{figure}
+\par\addvspace{\abovecaptionskip}
+{\normalfont\footnotesize Fig.~\thefigure.}\nobreakspace Paired mechanism deltas against the rotation-matched t12 control
+(baseline 0): macro bPQ and macro mPQ, $\pm$ paired sd, in units of
+$10^{-3}$. Arms (i)--(iv), top to bottom, are defined in
+Sec.~\ref{sec:abl}; the micro bPQ deltas are quoted in the text.\par
+\label{fig:deltas}
 \end{table}
 
 
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{fig_paired_deltas.pdf}
-\caption{Paired mechanism deltas against the rotation-matched t12 control
-(baseline 0): macro bPQ and macro mPQ, $\pm$ paired sd, in units of
-$10^{-3}$. Arms (i)--(iv), top to bottom, are defined in
-Sec.~\ref{sec:abl}; the micro bPQ deltas are quoted in the text.}
-\label{fig:deltas}
-\end{figure}
+
+Table~\ref{tab:backbone} sweeps the backbone. Across the four FastViT
+variants, bPQ varies by only 0.0033, whereas moving a fixed backbone to
+another rotation moves it by up to 0.010. The rotations order the results
+consistently ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319), and fold 2
+is the hardest. We therefore do not claim a best backbone; the sweep shows
+insensitivity to that choice, which is why every mechanism arm below is
+run at t12 only.
+
+
+
+
+
+
 
 In the mechanism ablations (Fig.~\ref{fig:deltas}), each arm changes one
 component against its rotation-matched t12 control. Top to bottom, the arms
