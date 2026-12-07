@@ -566,7 +566,7 @@ frontier, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.
 \suppressfloats[t]
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
+\includegraphics[width=0.955\textwidth]{tissue_grid.pdf}
 \caption{Per-tissue qualitative results on the held-out fold (rotation
 $r_1$, t12 baseline). For each tissue: left, ground truth; right, model
 prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
@@ -587,8 +587,9 @@ percent. Comparator rows from LSP-DETR's per-category table
 RayCastED t12 and t8: mean over the three rotations. Bold marks the best value per column, underline
 the second best.}
 \label{tab:perclass_prf}
-\scriptsize
-\setlength{\tabcolsep}{3.2pt}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.14}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l*{15}{c}}
 \toprule
  & \multicolumn{3}{c}{Neoplastic} & \multicolumn{3}{c}{Inflammatory} & \multicolumn{3}{c}{Connective} & \multicolumn{3}{c}{Dead} & \multicolumn{3}{c}{Epithelial} \\
@@ -617,7 +618,7 @@ in Table~\ref{tab:perclass_prf} and is not repeated here.}
 \vspace{0.5\baselineskip}
 
 \setlength{\tabcolsep}{3pt}
-\renewcommand{\arraystretch}{1.1}
+\renewcommand{\arraystretch}{1.0}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccc}
 \toprule
 Method & Neo. & Infl. & Conn. & Dead & Epith. \\
@@ -642,7 +643,7 @@ Table~\ref{tab:backbone}.}
 
 \scriptsize
 \setlength{\tabcolsep}{3pt}
-\renewcommand{\arraystretch}{0.98}
+\renewcommand{\arraystretch}{0.94}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrl}
 \toprule
 Method & Params & GFLOPs & Complexity \\
