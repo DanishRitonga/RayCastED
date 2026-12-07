@@ -8,6 +8,7 @@
 \usepackage{textcomp}
 \usepackage[table]{xcolor}
 \usepackage{float}
+\usepackage{stfloats}
 \usepackage{booktabs}
 \usepackage{makecell}
 \usepackage{url}
@@ -562,6 +563,21 @@ stage. Fig.~\ref{fig:frontier} places the model on the accuracy/size
 frontier, and Fig.~\ref{fig:tissue} shows qualitative per-tissue results.
 
 
+\suppressfloats[t]
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
+\caption{Per-tissue qualitative results on the held-out fold (rotation
+$r_1$, t12 baseline). For each tissue: left, ground truth; right, model
+prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
+deduplication). We show the tile whose per-tile bPQ is closest to that
+tissue's 75th percentile among tiles with $\geq18$ nuclei; the
+$128\times128$ px crop is the window containing the most fully contained
+ground-truth nuclei. Outlines are colored by nucleus class.}
+\label{fig:tissue}
+\end{figure*}
+
+
 \begin{table*}[t]
 \centering
 \caption{Per-category detection performance (precision, recall, centroid
@@ -588,18 +604,21 @@ LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \
 \bottomrule
 \end{tabular*}
 \end{table*}
-\begin{table}[b]
+\begin{table*}[!b]
 \centering
+\footnotesize
+\begin{minipage}[t]{0.485\textwidth}
 \caption{Per-category PQ, 3-fold PanNuke, in percent ($\times100$ of the
 fractions used elsewhere). Comparator columns from \cite{pekar2026lsp};
 RayCastED rows: mean $\pm$ sd over rotations, set in bold to mark them
 (no cell-level ranking is marked). Centroid F1 appears per category
 in Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
-\small
+\vspace{0.5\baselineskip}
+
 \setlength{\tabcolsep}{3pt}
-\renewcommand{\arraystretch}{1.25}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccccc}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccc}
 \toprule
 Method & Neo. & Infl. & Conn. & Dead & Epith. \\
 \midrule
@@ -611,8 +630,36 @@ LSP-DETR   & 57.4 & 41.3 & 40.8 & 13.0 & 54.5 \\
 \textbf{RayCastED t8}  & \textbf{53.0}$_{\pm1.1}$ & \textbf{40.0}$_{\pm1.0}$ & \textbf{38.5}$_{\pm0.3}$ & \textbf{15.6}$_{\pm3.5}$ & \textbf{51.6}$_{\pm0.7}$ \\
 \bottomrule
 \end{tabular*}
-\end{table}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\caption{Compute cost. Complexity classes as classified in
+\cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
+polygons or contour samples); GFLOPs include the prior forward. The
+RayCastED row is the t12 baseline; the backbone sweep is
+Table~\ref{tab:backbone}.}
+\label{tab:compute}
+\vspace{0.5\baselineskip}
 
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.98}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrl}
+\toprule
+Method & Params & GFLOPs & Complexity \\
+\midrule
+LKCell \cite{cui2024lkcell}         & 163.8M & 48    & $O(n\log n + kn)$ \\
+CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214   & $O(n^2)$ \\
+CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30    & $O(n + k^2)$ \\
+StarDist \cite{schmidt2018stardist} & 32.3M  & 35    & $O(n + k^2)$ \\
+HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$ \\
+LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ \\
+NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ \\
+\midrule
+\textbf{RayCastED} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ \\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{table*}
 
 
 
@@ -641,43 +688,21 @@ Table~\ref{tab:perclass}).
 
 
 
+
 \subsection{Compute Cost}
 
 
 Table~\ref{tab:compute} separates the two cost axes: the network
 (parameters, FLOPs) and the assembly stage (post-processing, folded into
-the complexity classes). All comparators except LSP-DETR require post-hoc
+the complexity classes).
+
+
+All comparators except LSP-DETR require post-hoc
 instance assembly, and their complexity classes include it; RayCastED is
 $O(n)$ with no assembly stage, and the smallest footprint on the
 frontier. Edge latency is measured separately in
 Sec.~\ref{sec:deploy}.
 
-\begin{table}[b]
-\centering
-\caption{Compute cost. Complexity classes as classified in
-\cite{pekar2026lsp} ($n$ = instances per tile, $k$ = per-pixel candidate
-polygons or contour samples); GFLOPs include the prior forward. The
-RayCastED row is the t12 baseline; the backbone sweep is
-Table~\ref{tab:backbone}.}
-\label{tab:compute}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrl}
-\toprule
-Method & Params & GFLOPs & Complexity \\
-\midrule
-LKCell \cite{cui2024lkcell}         & 163.8M & 48    & $O(n\log n + kn)$ \\
-CellViT-SAM-H \cite{horst2024cellvit}& 699.7M & 214   & $O(n^2)$ \\
-CPP-Net \cite{chen2023cppnet}       & 34.7M  & 30    & $O(n + k^2)$ \\
-StarDist \cite{schmidt2018stardist} & 32.3M  & 35    & $O(n + k^2)$ \\
-HoVer-NeXt \cite{baumann2024hovernext} & 36.1M & 24  & $O(n\log n + kn)^\dagger$ \\
-LSP-DETR \cite{pekar2026lsp}        & 45.0M  & 26    & $O(n)$ \\
-NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^\ddagger$ \\
-\midrule
-\textbf{RayCastED} & \textbf{10.03M} & \textbf{24.97} & $O(n)$ \\
-\bottomrule
-\end{tabular*}
-\end{table}
 
 
 
@@ -685,19 +710,8 @@ NuLite-T$^{\ast}$ \cite{tommasino2026nulite} & 12.05M & 19.8 & $O(n\log n + kn)^
 
 
 
-\suppressfloats[t]
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.98\textwidth]{tissue_grid.pdf}
-\caption{Per-tissue qualitative results on the held-out fold (rotation
-$r_1$, t12 baseline). For each tissue: left, ground truth; right, model
-prediction (raw $nc{+}1$ argmax, no confidence threshold, NMS, or
-deduplication). We show the tile whose per-tile bPQ is closest to that
-tissue's 75th percentile among tiles with $\geq18$ nuclei; the
-$128\times128$ px crop is the window containing the most fully contained
-ground-truth nuclei. Outlines are colored by nucleus class.}
-\label{fig:tissue}
-\end{figure*}
+
+
 
 
 \subsection{Ablation Study}
@@ -712,6 +726,8 @@ consistently ($r_2$ 0.6398 $>$ $r_1$ 0.6368 $>$ $r_3$ 0.6319), and fold 2
 is the hardest. We therefore do not claim a best backbone; the sweep shows
 insensitivity to that choice, which is why every mechanism arm below is
 run at t12 only.
+
+
 
 \begin{table}[t]
 \centering
