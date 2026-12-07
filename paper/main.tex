@@ -279,6 +279,30 @@ $1-P(\varnothing)$ is a ranking score only.
 
 
 
+\begin{table}[t]
+\centering
+\caption{How faithfully the star-convex basis reproduces the annotation.
+Mask IoU between each ground-truth nucleus and its ray-cast polygon over
+1,849 PanNuke validation nuclei, as the number of rays $R$ grows.}
+\label{tab:rays}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+Statistic & $R{=}8$ & $R{=}16$ & $R{=}32$ & $R{=}64$ \\
+\midrule
+Mean   & 0.8099 & 0.8810 & 0.9009 & 0.9078 \\
+Std    & 0.0957 & 0.0901 & 0.0795 & 0.0775 \\
+Median & 0.8425 & 0.9060 & 0.9195 & 0.9246 \\
+Min    & 0.2727 & 0.2727 & 0.2667 & 0.2667 \\
+Max    & 0.9224 & 0.9764 & 0.9843 & 0.9902 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+
+
+
 \begin{table*}[t]
 \centering
 \caption{Per-tissue panoptic quality on PanNuke, 3-fold cross-validation
@@ -490,28 +514,6 @@ F_1 = \frac{2PR}{P+R},
 accumulated globally over all tiles. Table~\ref{tab:perclass_prf}
 reports P, R, and F1 per nucleus class, computed by the same rule on the
 instances of that class.
-
-\begin{table}[t]
-\centering
-\caption{How faithfully the star-convex basis reproduces the annotation.
-Mask IoU between each ground-truth nucleus and its ray-cast polygon over
-1,849 PanNuke validation nuclei, as the number of rays $R$ grows.}
-\label{tab:rays}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccc}
-\toprule
-Statistic & $R{=}8$ & $R{=}16$ & $R{=}32$ & $R{=}64$ \\
-\midrule
-Mean   & 0.8099 & 0.8810 & 0.9009 & 0.9078 \\
-Std    & 0.0957 & 0.0901 & 0.0795 & 0.0775 \\
-Median & 0.8425 & 0.9060 & 0.9195 & 0.9246 \\
-Min    & 0.2727 & 0.2727 & 0.2667 & 0.2667 \\
-Max    & 0.9224 & 0.9764 & 0.9843 & 0.9902 \\
-\bottomrule
-\end{tabular*}
-\end{table}
-
 
 \subsection{Comparison with the State of the Art}
 
