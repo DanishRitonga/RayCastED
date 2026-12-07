@@ -593,12 +593,12 @@ the second best.}
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}\cmidrule(lr){14-16}
 Model & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ & P & R & $F_1$ \\
 \midrule
-HoVer-NeXt \cite{baumann2024hovernext} & -- & -- & 72.0 & -- & -- & 68.1 & -- & -- & \underline{64.6} & -- & -- & \underline{49.2} & -- & -- & 72.8 \\
+HoVer-NeXt \cite{baumann2024hovernext} & -- & -- & 72.0 & -- & -- & 68.1 & -- & -- & \textbf{64.6} & -- & -- & \underline{49.2} & -- & -- & 72.8 \\
 CellViT \cite{horst2024cellvit} & 71.8 & 69.3 & 70.5 & 59.3 & 57.4 & 58.3 & 54.5 & 52.5 & 53.5 & 43.0 & 31.6 & 36.3 & 72.4 & 73.2 & 72.8 \\
 LKCell \cite{cui2024lkcell} & 70.3 & 71.7 & 71.0 & 58.2 & 59.9 & 59.0 & 57.3 & 50.2 & 53.5 & 45.3 & 34.5 & 39.1 & 74.0 & \textbf{75.5} & \underline{74.7} \\
-LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \textbf{71.1} & \textbf{68.4} & \textbf{69.7} & \textbf{66.8} & \textbf{59.1} & \textbf{62.7} & \textbf{59.4} & \underline{39.8} & \textbf{47.4} & \underline{77.2} & \underline{73.6} & \textbf{75.4} \\
-\textbf{RayCastED t12} & \underline{75.0} & \underline{69.5} & \underline{72.2} & \underline{70.2} & \underline{66.6} & \underline{68.3} & \underline{65.2} & 55.9 & \underline{60.2} & 55.7 & \underline{44.3} & \underline{49.2} & \textbf{78.2} & 69.6 & 73.6 \\
-\textbf{RayCastED t8} & 74.8 & 69.7 & 72.1 & 70.5 & \underline{66.6} & \underline{68.5} & 64.6 & \underline{56.8} & \underline{60.4} & \underline{56.1} & \textbf{46.7} & \textbf{50.9} & \underline{78.1} & 70.1 & 73.9 \\
+LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \textbf{71.1} & \textbf{68.4} & \textbf{69.7} & \textbf{66.8} & \textbf{59.1} & \underline{62.7} & \textbf{59.4} & \underline{39.8} & 47.4 & \underline{77.2} & \underline{73.6} & \textbf{75.4} \\
+\textbf{RayCastED t12} & \underline{75.0} & \underline{69.5} & \underline{72.2} & \underline{70.2} & \underline{66.6} & \underline{68.3} & \underline{65.2} & 55.9 & 60.2 & 55.7 & \underline{44.3} & \underline{49.2} & \textbf{78.2} & 69.6 & 73.6 \\
+\textbf{RayCastED t8} & 74.8 & 69.7 & 72.1 & 70.5 & \underline{66.6} & \underline{68.5} & 64.6 & \underline{56.8} & 60.4 & \underline{56.1} & \textbf{46.7} & \textbf{50.9} & \underline{78.1} & 70.1 & 73.9 \\
 \bottomrule
 \end{tabular*}
 \end{table*}
@@ -606,7 +606,8 @@ LSP-DETR \cite{pekar2026lsp} & \textbf{76.9} & \textbf{73.2} & \textbf{75.0} & \
 \centering
 \caption{Per-category PQ, 3-fold PanNuke, in percent ($\times100$ of the
 fractions used elsewhere). Comparator columns from \cite{pekar2026lsp};
-RayCastED rows: mean $\pm$ sd over rotations. Centroid F1 appears per category
+RayCastED rows: mean $\pm$ sd over rotations, set in bold to mark them
+(no cell-level ranking is marked). Centroid F1 appears per category
 in Table~\ref{tab:perclass_prf} and is not repeated here.}
 \label{tab:perclass}
 \small
