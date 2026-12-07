@@ -332,19 +332,19 @@ the supervision.
 \subsection{Loss Function}
 \label{sec:loss}
 
-Every decoder layer is supervised, not only the last one -- the
-auxiliary-loss scheme introduced by DETR \cite{carion2020detr}. Each layer
-$\ell \in \{1,\ldots,N\}$ ($N{=}5$) emits its own polygons and logits through
-per-layer heads and receives its own Hungarian assignment
-$\mathcal{M}_\ell$, computed independently per layer
-(Sec.~\ref{sec:matching}). The total loss is
+Every output layer is supervised, not only the last one -- the
+auxiliary-loss scheme introduced by DETR \cite{carion2020detr}. The model
+emits an encoder proposal layer followed by $N{=}5$ decoder layers; each
+emits its own polygons and logits through its own heads and receives its own
+Hungarian assignment $\mathcal{M}_\ell$, computed independently per layer
+(Sec.~\ref{sec:matching}). Writing $\ell{=}0$ for the proposal layer, the
+total loss is
 \begin{equation}
-\mathcal{L} = \sum_{\ell=1}^{N} \Big(
+\mathcal{L} = \sum_{\ell=0}^{N} \Big(
 L^{\ell}_{\text{cls}} + L^{\ell}_{\text{xy}} + L^{\ell}_{\text{ray}} +
 L^{\ell}_{\text{pIoU}} + \mathbb{1}[\ell = N]\, L_{\text{m1}} \Big),
 \end{equation}
-where the ownership margin is active at the final layer only and the encoder
-proposal stage is supervised by the same terms as one more layer. The
+where the ownership margin is active at the final decoder layer only. The
 definitions below suppress the layer index and are written for a single
 layer with assignment $\mathcal{M} = \mathcal{M}_\ell$; $c_q, c_g$ are the
 predicted and ground-truth centroids, $\hat r_k, r_k$ the predicted and
@@ -551,7 +551,7 @@ the art under LSP-DETR's 3-fold protocol. Our t12 (FastViT-T12 backbone)
 sits 0.039 micro bPQ below LSP-DETR at 22\% of its parameters (0.675 vs.\
 0.6362); at the macro level the gap is 2.2 points (67.5 vs.\ 65.3, the
 Avg.\ row of Table~\ref{tab:tissue}). The tissue ordering is
-stable (Colon and Lung lowest, Liver and Bladder highest). RayCastED trails
+stable (Colon and Lung lowest, Liver highest). RayCastED trails
 the best comparator on every tissue by 2.1--4.9 points, with the smallest
 gaps on Bile Duct and Kidney and the largest on Thyroid, Uterus, and
 Ovarian. The deficit is therefore uniform across tissues rather than
@@ -748,7 +748,7 @@ Variant & Params & GFLOPs & bPQ & mPQ \\
 \par
 \refstepcounter{figure}
 \vskip\abovecaptionskip
-\parbox[t]{\hsize}{\normalfont\footnotesize\noindent Fig.~\thefigure.\nobreakspace Paired mechanism deltas against the rotation-matched t12 control
+\parbox[t]{\hsize}{\normalfont\footnotesize\noindent Fig.~\thefigure:\nobreakspace Paired mechanism deltas against the rotation-matched t12 control
 (baseline 0): macro bPQ and macro mPQ, $\pm$ paired sd, in units of
 $10^{-3}$. Arms (i)--(iv), top to bottom, are defined in
 Sec.~\ref{sec:abl}; the micro bPQ deltas are quoted in the text.}
@@ -792,16 +792,15 @@ vary across images, the mean deltas do not multiply exactly, and the product
 of the mean components over-attributes about 0.0015 bPQ; the direction of
 the effect is what the decomposition supports. Counting what happens to individual nuclei shows the same mechanism
 directly. A nucleus is well-formed here when its best raw query reaches IoU
-$>0.5$ with the ground truth. Per arm, 447 fewer nuclei are matched and 482
-more well-formed nuclei are decoded as empty (457--514 per rotation), while the number of nuclei
-without a well-formed query falls by 482. The audit assigns each
+$>0.5$ with the ground truth. Without the margin, 447 fewer nuclei are matched and 482
+more well-formed nuclei are decoded as empty (457--514 per rotation). The audit assigns each
 ground-truth nucleus to one of four outcomes: kept with the correct class,
 kept with the wrong class, suppressed to $\varnothing$ despite a well-formed
 polygon, or having no query above IoU 0.5. The counts above are means over
 the three rotations (each arm auditing its own rotation's prefix), and are
 reported as separate observations rather than as a balance, because the
-wrong-class outcome is not broken out per arm. The margin therefore does not add
-recall; it keeps the one-to-one head from discarding polygons that are
+wrong-class outcome is not broken out per arm. The margin therefore finds no new
+nuclei; it keeps the one-to-one head from discarding polygons that are
 already correct.
 
 Removing the foreground map from the cross-attention levels lowers bPQ by
@@ -949,7 +948,7 @@ The study has limitations. The gap to LSP-DETR is open ($-0.039$ bPQ); we
 claim the contract and the cost, not parity. sd throughout is fold
 variance; seed noise has never been measured. Mechanism arms are t12-only,
 licensed by backbone insensitivity. Classification errors are untouched by
-every mechanism tried, and Table~\ref{tab:perclass} quantifies them.
+every mechanism tried, and Sec.~\ref{sec:perclass} quantifies them.
 Per-nucleus audits cover the first 384 tiles per fold in sorted ROI order
 (\texttt{eval\_lsp.py} sorts tile paths before slicing), not the full fold. The prior is frozen only during the first
 training stage and is fine-tuned with the detector afterwards (except its
