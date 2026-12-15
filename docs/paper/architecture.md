@@ -1,35 +1,17 @@
 # NuLite-DETR Architecture
 
-> Status: current as of 2026-12-01. Describes the model the reported 3-fold numbers are
-> produced by: thin FastViT-T12 baseline (10.03M unique parameters) and its smaller
-> FastViT-T8 variant (6.20M). Earlier revisions of this document described the
-> train18–36 era; those ladder numbers used a superseded evaluation protocol and are
-> not comparable to anything here.
+> Status: current as of 2026-12-01. This document describes the model that produces the reported 3-fold numbers: the thin FastViT-T12 baseline (10.03M unique parameters) and its smaller FastViT-T8 variant (6.20M). Earlier revisions described the train18–36 era. Those ladder numbers used a superseded evaluation protocol and are not comparable to anything here.
 
 ## Positioning
 
-RayCastED converts an instance-segmentation model that **requires post-processing**
-(NuLite's 3 aux heads + watershed/instance assembly) into a **lighter end-to-end model**
-by replacing the head with a **star-convex-polygon query head**. End-to-end means: *no
-instance assembly at inference — the head's 1:1 output IS the segmentation* (NMS-free,
-watershed-free, post-processing-free).
+NuLite requires post-processing: three auxiliary heads and a watershed or instance-assembly stage. RayCastED replaces that head with a star-convex-polygon query head. The result is a lighter end-to-end model. End-to-end means that the head's one-to-one output **is** the segmentation. The model needs no instance assembly, NMS, watershed, or post-processing at inference.
 
 ## Design principles
 
-1. **Single query-based head (1:1 Hungarian matching).** Replaces the multi-scale FCN
-   anchor heads (the source of same-scale duplicate predictions) with one DETR-style head
-   whose matching is one-to-one — duplicates are structurally impossible.
-2. **A frozen foreground prior instead of a backbone-FPN.** The stage a DETR normally
-   fills with a generic backbone-FPN is filled by a modified NuLite U-Net, trained
-   beforehand on its own as a foreground–background separation oracle, frozen for the
-   first 50 detector epochs and then thawed except its prediction head.
-3. **1:1 matching with an inner-mask cost.** The Hungarian cost includes a term that
-   dominates whenever the predicted centroid falls outside the GT polygon, biasing
-   matching toward well-centered predictions (LSP-DETR-inspired).
-4. **Detection is a classification problem.** The bottleneck is bDQ — deciding that a
-   nucleus exists at a query — not boundary quality. The regression terms therefore
-   mirror the proven FCN losses (analytical-ray log-space L1, polar-IoU, centroid Huber),
-   and two ownership margins act directly on the foreground/empty decision.
+1. **Single query-based head with one-to-one Hungarian matching.** One DETR-style head replaces the multi-scale FCN anchor heads that produced same-scale duplicate predictions. Matching is one-to-one, so duplicates are structurally impossible.
+2. **A frozen foreground prior instead of a backbone-FPN.** A modified NuLite U-Net fills the stage that a DETR normally fills with a generic backbone-FPN. The U-Net is trained beforehand as a foreground–background separation oracle. It is frozen for the first 50 detector epochs and then thawed, except for its prediction head.
+3. **One-to-one matching with an inner-mask cost.** The Hungarian cost has a term that dominates when the predicted centroid falls outside the GT polygon. Matching is therefore biased toward well-centred predictions, as in LSP-DETR.
+4. **Detection is a classification problem.** The bottleneck is bDQ, which is the decision that a nucleus exists at a query. The bottleneck is not boundary quality. The regression terms therefore mirror the proven FCN losses: analytical-ray log-space L1, polar IoU, and centroid Huber. Two ownership margins act directly on the foreground/empty decision.
 
 ## Forward pass
 
@@ -48,151 +30,86 @@ Image (256x256, RGB)
 
 | Stage | Module | Output |
 |---|---|---|
-| Encoder | FastViT `t12` (baseline) / `t8` (smaller variant) via timm `features_only=True` | 4 scales, strides 4/8/16/32 |
-| Decoder | NuLite-parity upsample (bottleneck + decoder1–4) | `b5`(256,st16) `b4`(128,st8) `b3`(64,st4) `b1`(64,st1) |
+| Encoder | FastViT `t12` (baseline) or `t8` (smaller variant) through timm `features_only=True` | 4 scales, strides 4/8/16/32 |
+| Decoder | NuLite-parity upsample (bottleneck and decoder1–4) | `b5`(256,st16) `b4`(128,st8) `b3`(64,st4) `b1`(64,st1) |
 | Map head | `NPHead`: Conv(128→32)→BN→ReLU→Conv(32→1) on `cat(b1, decoder0(x))` | foreground logits (B,1,256,256) |
-| Fusion adapters | per level: DW 3×3 → BN → GELU → PW 1×1 → ConvTranspose(×2) | `b3/b4/b5` at native stride, projected to `hd` |
-| DETR head | `NuLiteDETRDecoder` — 400 grid queries, 5 layers / 3 weight groups | polygons (B, 400, 66) + class logits (B, 400, 6), column 5 = empty |
+| Fusion adapters | for each level: DW 3×3 → BN → GELU → PW 1×1 → ConvTranspose(×2) | `b3/b4/b5` at native stride, projected to `hd` |
+| DETR head | `NuLiteDETRDecoder`: 400 grid queries, 5 layers, 3 weight groups | polygons (B, 400, 66) and class logits (B, 400, 6). Column 5 is the empty column. |
 
 ### Encoder–decoder and the oracle
 
-- **Encoder**: `timm.create_model('fastvit_{t12,t8}.apple_in1k', features_only=True)`
-  (MobileOne + RepMixer + ReparamLargeKernelConv blocks). The smaller variant changes
-  only the encoder; the decoder and unified head are identical.
-- **Decoder**: 5 NuLite-parity stages (`bottleneck_upsampler`, `decoder{4,3,2,1}_upsampler`),
-  each `_ConvBlock(Conv2d→BN→ReLU→Dropout)` + `ConvTranspose2d(×2)`, with concat skips in
-  NuLite order `[z_enc, b_dec]`. The baseline uses the separable variant (3×3 DW → 1×1 PW).
-- `decoder0` = `_ConvBlock(3, dims[0], 3)` at full resolution; `b1` = deep semantic context
-  at stride 1 — the U-Net-style dual path the map head reads.
-- **Two-stage training.** The whole trunk above is first trained alone, without any
-  detector, as a foreground–background separation oracle on the training fold. The
-  detector then loads it frozen: the oracle's map and skip features are inputs to the
-  graph, not parameters to be learned from scratch. At epoch 50 the U-Net is thawed so
-  the detector can adapt the features, while `np_head` stays frozen so the map keeps the
-  semantics it was pretrained with. Each rotation uses the oracle trained on its own
-  training fold; the binding is recorded in the checkpoint and re-checked at load time.
-- **Fusion adapters** exist because the oracle's skip tensors are raw fusion
-  concatenations taken *before* its upsampling stages: the adapter restores native stride
-  and projects to the decoder's hidden width.
+- **Encoder**: `timm.create_model('fastvit_{t12,t8}.apple_in1k', features_only=True)`. The blocks are MobileOne, RepMixer, and ReparamLargeKernelConv. The smaller variant changes only the encoder. The decoder and unified head are identical.
+- **Decoder**: five NuLite-parity stages (`bottleneck_upsampler`, `decoder{4,3,2,1}_upsampler`). Each stage is `_ConvBlock(Conv2d→BN→ReLU→Dropout)` followed by `ConvTranspose2d(×2)`. The concatenation skips follow NuLite order `[z_enc, b_dec]`. The baseline uses the separable variant (3×3 DW → 1×1 PW).
+- `decoder0` is `_ConvBlock(3, dims[0], 3)` at full resolution. `b1` is deep semantic context at stride 1. The map head reads this U-Net-style dual path.
+- **Two-stage training.** The whole trunk is first trained alone, without a detector, as a foreground–background separation oracle on the training fold. The detector then loads the trunk frozen. The oracle's map and skip features are inputs to the graph, not parameters learned from scratch. At epoch 50 the U-Net is thawed so that the detector can adapt the features. `np_head` stays frozen so that the map keeps the semantics from pretraining. Each rotation uses the oracle trained on its own training fold. The checkpoint records the binding, and the loader re-checks it.
+- **Fusion adapters** are necessary because the oracle's skip tensors are raw fusion concatenations taken before its upsampling stages. The adapter restores the native stride and projects the tensor to the decoder hidden width.
 
-### Foreground map (dual-use)
+### Foreground map (dual use)
 
-Target during oracle training = InstanSeg-exact: per-instance Euclidean distance transform
-normalised so each nucleus centre = 1 and the boundary = 0, then `(edt − 0.5) × 15` ∈
-[−7.5, +7.5]; loss = raw L1 on the logits (no sigmoid).
+During oracle training, the target is InstanSeg-exact. The trainer computes a per-instance Euclidean distance transform and normalizes it so that each nucleus centre is 1 and the boundary is 0. The trainer then maps the result to `(edt − 0.5) × 15`, which is in [−7.5, +7.5]. The loss is a raw L1 loss on the logits, with no sigmoid.
 
-In the detector the map is consumed two ways:
+The detector uses the map in two ways:
 
 | Role | Mechanism | Config | Measured ΔbPQ (3-fold paired) |
 |---|---|---|---|
 | Geometry level | projected to a 4th deformable cross-attention level at stride 4 | `detr_seed_level: true` | **−0.0038 ± 0.0006** when removed |
-| Content scalar | raw logit bilinearly sampled at each query, concatenated into the class head | `detr_seed_in_content: true` | +0.0009 ± 0.0020 when removed (null) |
+| Content scalar | raw logit sampled bilinearly at each query and concatenated into the class head | `detr_seed_in_content: true` | +0.0009 ± 0.0020 when removed (null) |
 
-Two further roles exist in the code but are **not** part of the shipped recipe: the map as
-a concatenated feature channel (`detr_seed_feature: false`) and the direct seed-map L1 loss
-during detector training (`lambda_seg` is zeroed in the two-stream path; forcing it on with
-`detr_seed_map_loss: true` measured −0.0030 ± 0.0003).
+The code contains two further roles, but they are **not** part of the shipped recipe. The first is the map as a concatenated feature channel (`detr_seed_feature: false`). The second is direct seed-map L1 loss during detector training. `lambda_seg` is zeroed in the two-stream path. Forcing the loss on with `detr_seed_map_loss: true` measured −0.0030 ± 0.0003.
 
-The map is therefore a **geometric prior, not a foreground gate**: it improves polygon
-shape fidelity and how readily the head commits, and it does not measurably change which
-queries are kept.
+The map is therefore a **geometric prior, not a foreground gate**. It improves polygon shape fidelity and how readily the head commits. It does not measurably change which queries are kept.
 
 ### DETR head (NuLiteDETRDecoder)
 
-- **Query init (LSP-DETR grid, no learned selection).** `n_side = round(1/grid_size)` →
-  20×20 = 400 query cells covering the whole image, one cell ≈ 3.5 µm at 256 px / 0.25 mpp.
-  The construction follows LSP-DETR's minimum-nucleus-size argument: every nucleus of at
-  least minimum extent contains a query anchor inside it. Each query = grid centroid `p0`
-  + content bilinearly sampled from the projected P2 map at `p0` + base radius.
-- **Decoder**: 5 deformable transformer layers sharing 3 distinct weight groups
-  (`detr_shared_layer_groups: 3`, so layers 3 and 4 reuse layers 0 and 1), `hd = 192`,
-  `d_ffn = 512`. Each layer: `self-attn → deformable cross-attn over {b3, b4, b5, map
-  level} → FFN`. SAP-DETR-style confinement keeps each query's centroid within its own
-  grid cell (drift ≤ half cell).
-- **Recasting**: after layer 3 a `SegmentationQueryRecast` module corrects query
-  *content*, not geometry: it samples features in a 3×3 stencil within ±4 px of the
-  predicted centroid, averages them weighted by the (detached) foreground map, and adds a
-  gated projection of that descriptor to the query embedding. The gate is driven by the
-  query itself, its background probability and the local map evidence, so routing evidence
-  cannot improve its own loss by manipulating the logits. The projection is
-  zero-initialised, so the module starts as an exact identity and layers 4–5 refine from
-  whatever correction it learns.
-- **Per-layer heads**: polygon MLP (66-dim) + class head (`nc + 1`, explicit empty
-  column). Only the final layer is used at inference; intermediates are supervised
-  through per-layer matching.
-- **Inference**: one forward pass → polygons `(B, 400, 66)` plus raw class logits
-  `(B, 400, 6)`. A query is kept only when a real class
-  argmax exceeds the empty column; `conf = 1 − P(empty)` is a ranking score, never a
-  threshold. No NMS, no anchor decode, no deduplication.
+- **Query init (LSP-DETR grid, no learned selection).** `n_side = round(1/grid_size)` gives 20×20 = 400 query cells that cover the whole image. One cell is 12.8 px, or 3.2 µm at 256 px and 0.25 mpp. The construction follows LSP-DETR's minimum-nucleus-size argument: every nucleus with at least the minimum extent contains a query anchor. The configured minimum nucleus diameter is 3.5 µm. Each query consists of the grid centroid `p0`, content sampled bilinearly from the projected P2 map at `p0`, and a base radius.
+- **Decoder**: five deformable transformer layers share three distinct weight groups (`detr_shared_layer_groups: 3`, so layers 3 and 4 reuse layers 0 and 1). `hd = 192` and `d_ffn = 512`. Each layer applies self-attention, deformable cross-attention over {b3, b4, b5, map level}, and an FFN. SAP-DETR-style confinement keeps each query's centroid within its own grid cell (drift ≤ half a cell).
+- **Recasting**: after layer 3, a `SegmentationQueryRecast` module corrects query *content*, not geometry. It samples features in a 3×3 stencil within ±4 px of the predicted centroid. It averages the features with weights from the detached foreground map and adds a gated projection of that descriptor to the query embedding. The gate uses the query, its background probability, and the local map evidence. Routing evidence therefore cannot improve its own loss by manipulating the logits. The projection is zero-initialised, so the module starts as an exact identity. Layers 4–5 refine from the correction that the module learns.
+- **Per-layer heads**: a polygon MLP (66 dimensions) and a class head (`nc + 1`, with an explicit empty column). Only the final layer is used at inference. The intermediate layers are supervised through per-layer matching.
+- **Inference**: one forward pass gives polygons `(B, 400, 66)` and raw class logits `(B, 400, 6)`. A query is kept only when a real-class argmax exceeds the empty column. `conf = 1 − P(empty)` is a ranking score, never a threshold. There is no NMS, anchor decode, or deduplication.
 
-### Loss & matching
+### Loss and matching
 
-- **Matching**: Hungarian (`scipy.linear_sum_assignment`) **per image**, class-aware,
-  in LSP-DETR's cost form (shipped via `detr_matcher_lsp`; the `detr_cost_inside = 10`
-  knob belongs to the unused legacy matcher branch): cost = `focal(class)` + `|Δcentroid|₁`
-  + `mean |log r̂ − log r|` with the radial target measured from the **predicted** centroid,
-  plus `9999·1[centroid ∉ GT polygon]` — a hard veto, the device that took early bPQ from
-  0.30 to 0.67. There is no IoU term in the cost; `−log pIoU` is a loss term on matched
-  pairs, not a matching cost. The empty column does not participate in matching — it is
-  learned purely through the classification loss and the margins below.
-- **Per-layer matching**: the matcher is re-run per decoder layer (DINO/LSP-DETR scheme) so
-  every layer's aux loss uses its own assignment (`detr_per_layer_match`).
-- **Classification**: focal loss with an explicit empty column; unmatched queries are
-  pushed to empty (`detr_no_object_weight = 2.0`).
+- **Matching**: Hungarian matching (`scipy.linear_sum_assignment`) is **per image** and class-aware. It uses the LSP-DETR cost form, shipped through `detr_matcher_lsp`. The `detr_cost_inside = 10` key belongs to the unused legacy matcher branch. The cost is `focal(class)` plus `|Δcentroid|₁` plus `mean |log r̂ − log r|` with the radial target measured from the **predicted** centroid, plus `9999·1[centroid ∉ GT polygon]`. The last term is a hard veto. This veto took early bPQ from 0.30 to 0.67. The cost has no IoU term. `−log pIoU` is a loss term on matched pairs, not a matching cost. The empty column does not participate in matching. The model learns it only through the classification loss and the margins below.
+- **Per-layer matching**: the matcher runs again for each decoder layer, as in DINO and LSP-DETR. Each layer's auxiliary loss therefore uses its own assignment (`detr_per_layer_match`).
+- **Classification**: focal loss with an explicit empty column. Unmatched queries are pushed to the empty column (`detr_no_object_weight = 2.0`).
 - **Regression (matched pairs only)**:
   - `loss_xy` = Huber(centroid, δ = 0.05) × 500
-  - `loss_l1` = log-space L1 vs **analytical GT rays** computed from the (detached)
-    predicted centroid × 14
-  - `loss_piou` = `−log(pIoU.clamp(1e-4))` vs static GT rays × 3.0
-  - `loss_smooth` = curvature smoothness (0.0 in config)
-- **Ownership margins** (final layer only, both weight 0.5): a matched query is penalised
-  for keeping a higher empty-column logit than its true class —
-  `seg_fg_margin`, gated on the oracle's map at the predicted centroid, and
-  `viable_owner_fg`, applied to every matched query with detached `pIoU ≥ 0.5`.
+  - `loss_l1` = log-space L1 against **analytical GT rays** computed from the detached predicted centroid, × 14
+  - `loss_piou` = `−log(pIoU.clamp(1e-4))` against static GT rays, × 3.0
+  - `loss_smooth` = curvature smoothness (0.0 in the config)
+- **Ownership margins** (final layer only, both weights 0.5): a matched query is penalised when it keeps a higher empty-column logit than its true class. `seg_fg_margin` is gated on the oracle map at the predicted centroid. `viable_owner_fg` applies to every matched query with detached `pIoU ≥ 0.5`.
 
 ## Why NMS-free works
 
-Duplicate detections are impossible by construction: 400 grid queries compete via 1:1
-Hungarian matching; the empty-column focal loss plus the ownership margins suppress
-unassigned queries; the inner-mask cost forces the matched query to be the well-centred
-one; per-layer matching with shared weights sharpens winner selection. Measured: ~1.2×
-predictions vs GT (FCN-era RayCastED was 2.3×; early DETR attempts were 6×).
+Duplicate detections are impossible by construction. The 400 grid queries compete through one-to-one Hungarian matching. The empty-column focal loss and the ownership margins suppress unassigned queries. The inner-mask cost forces the matched query to be the well-centred one. Per-layer matching with shared weights sharpens winner selection. The measured ratio is approximately 1.2 predictions per GT. The FCN-era RayCastED ratio was 2.3, and early DETR attempts reached 6.
 
 ## Evidence
 
-Held-out `last.pt`, `eval_lsp.py`, raw `nc+1` argmax, no NMS, mean ± sd over three
-rotations (sd is fold variance, not seed noise):
+Held-out `last.pt`, `eval_lsp.py`, raw `nc+1` argmax, no NMS. Values are mean ± sd over three rotations. The sd is fold variance, not seed noise.
 
 | variant | params | GFLOPs | bPQ | mPQ | macro bPQ | macro mPQ |
 |---|---:|---:|---|---|---|---|
 | `fastvit_t8` | 6.20M | 16.69 | 0.6340 ± 0.0036 | 0.4564 ± 0.0050 | 0.6495 ± 0.0063 | 0.4606 ± 0.0101 |
 | `fastvit_t12` (**baseline**) | 10.03M | 24.97 | 0.6362 ± 0.0047 | 0.4590 ± 0.0077 | 0.6526 ± 0.0061 | 0.4616 ± 0.0120 |
 | `fastvit_s12` | 11.95M | 26.58 | 0.6371 ± 0.0054 | 0.4575 ± 0.0057 | 0.6522 ± 0.0073 | 0.4594 ± 0.0122 |
-| `fastvit_sa12` | 14.06M | 27.15 | 0.6373 ± 0.0028 | 0.4591 ± 0.0054 | 0.6517 ± 0.0042 | 0.4609 ± 0.0065 |
+| `fastvit_sa12` | 14.06M | 27.12 | 0.6373 ± 0.0028 | 0.4591 ± 0.0054 | 0.6517 ± 0.0042 | 0.4609 ± 0.0065 |
 
-Reference: LSP-DETR bPQ 0.675 / mPQ 0.482, LKCell 0.684 / 0.503. The gap is ≈ 0.039 bPQ.
-The four backbones span 0.0033 bPQ while a change of test fold moves a fixed backbone by
-up to 0.010, so **no backbone ranking is claimed**; the T8 variant is reported for the
-parameter-efficiency argument.
+The GFLOPs values are a lower bound from `torch.utils.flop_counter` at batch 1 and 256×256. They cover convolution and matrix multiplication only and exclude deformable-attention grid sampling.
 
-Mechanism ablations (t12, one mechanism removed per arm, paired against each rotation's
-own control):
+Reference: LSP-DETR bPQ 0.675 and mPQ 0.482. LKCell bPQ 0.684 and mPQ 0.503. The gap is approximately 0.039 bPQ. The four backbones span 0.0033 bPQ, while a change of test fold moves a fixed backbone by up to 0.010. **No backbone ranking is claimed.** The T8 variant is reported for the parameter-efficiency argument.
+
+Mechanism ablations (T12, one mechanism removed per arm, paired against each rotation's own control):
 
 | arm | mean ΔbPQ | reading |
 |---|---:|---|
-| ownership margins off | **−0.0085 ± 0.0006** | strongest measured mechanism; prevents good polygons dying in the empty column |
-| map off the cross-attention levels | −0.0038 ± 0.0006 | the prior buys geometry |
-| direct map supervision on | −0.0030 ± 0.0003 | fewer, more conservative predictions |
-| map off the class head | +0.0009 ± 0.0020 | null |
+| ownership margins off | **−0.0085 ± 0.0006** | strongest measured mechanism. It prevents good polygons from dying in the empty column. |
+| map off the cross-attention levels | −0.0038 ± 0.0006 | the prior improves geometry. |
+| direct map supervision on | −0.0030 ± 0.0003 | fewer and more conservative predictions. |
+| map off the class head | +0.0009 ± 0.0020 | null result. |
 
-Closed axes: decoder geometry (18 configs, spread 0.0032 bPQ, ranking does not transfer
-across widths), matcher cost (soft inside gate, additive/conditional empty-column cost),
-background and tissue appearance variants, CDN shortcut, RoPE, sliding-tile attention,
-proposal re-weighting, and `detr_no_object_weight` 1.0. The dominant remaining failure is
-unchanged: many nuclei already have a good raw polygon but their query stays empty.
+These axes are closed: decoder geometry, matcher cost, background and tissue appearance variants, the CDN shortcut, RoPE, sliding-tile attention, proposal re-weighting, and `detr_no_object_weight` 1.0. Decoder geometry used 18 configurations with a spread of 0.0032 bPQ, and its ranking does not transfer across widths. Matcher cost covered the soft inside gate and additive or conditional empty-column cost. The dominant remaining failure is unchanged: many nuclei already have a good raw polygon, but their query stays empty.
 
-Full tables and cohorts: `docs/runs/nulite-detr/cv3fold-and-ablation-results.md`.
-Failure analysis: `docs/runs/nulite-detr/diagnostics-and-closed-ablations.md`.
+Full tables and cohorts are in `docs/runs/nulite-detr/cv3fold-and-ablation-results.md`. Failure analysis is in `docs/runs/nulite-detr/diagnostics-and-closed-ablations.md`.
 
 ## Diagram
 
@@ -265,6 +182,4 @@ flowchart LR
     class OUT out
 ```
 
-*At inference only the final layer's polygon and class heads are produced. The map is
-computed on every forward because the detector consumes it; no seed loss is applied. Layers
-3 and 4 share parameters with layers 1 and 2 (`detr_shared_layer_groups: 3`).*
+*At inference, the model produces only the final layer's polygon and class heads. The map is computed on every forward pass because the detector uses it. The model applies no seed loss. Layers 3 and 4 share parameters with layers 1 and 2 (`detr_shared_layer_groups: 3`).*

@@ -1,21 +1,22 @@
 # Checkpoints for the 2-backbone Jetson Orin Nano ladder (t8 edge candidate, t12 reference).
 #
-# All entries are `weights/last.pt`, the checkpoint behind every reported number
-# (AGENTS.md protocol). `best.pt` is deliberately not used: a 12-run paired sweep
-# showed it is 0.0014 bPQ worse on the genuinely held-out fold (2/12 better).
+# Every entry is `weights/last.pt`. This is the checkpoint behind every reported
+# number (AGENTS.md protocol). `best.pt` is deliberately not used: a paired sweep
+# of 12 runs showed it is 0.0014 bPQ worse on the genuinely held-out fold and
+# better in only 2 of 12 runs.
 #
-# Key = <rotation>-<backbone>. Each rotation is a distinct fold split and carries
-# its own frozen oracle, so an r1 graph cannot be reused for r2/r3:
+# Key = <rotation>-<backbone>. Each rotation is a distinct fold split and has its
+# own frozen oracle, so an r1 graph cannot be reused for r2 or r3:
 #   r1: train fold1 / val fold2 / test fold3
 #   r2: train fold2 / val fold3 / test fold1
 #   r3: train fold3 / val fold1 / test fold2
 #
-# Deployment consumes ONNX + .meta.json, not .pt (see docs/deploy/nulite-detr-jetson.md).
-# Export the graph from these weights on the training machine, then build the
-# TensorRT engine on the device:
+# Deployment uses ONNX and .meta.json, not .pt. See
+# docs/deploy/nulite-detr-jetson.md. Export the graph from these weights on the
+# training machine, then build the TensorRT engine on the device:
 #   python -m raycasted.export.export_nulite_detr --weights <path> --validate
 #
-# Tile counts of the test splits, for eval sanity checks:
+# Test split tile counts, for evaluation sanity checks:
 #   fold1 2,656 | fold2 2,523 | fold3 2,722
 #
 # Held-out results (`eval_lsp`, raw nc+1 argmax, no NMS, last.pt), bPQ / mPQ:

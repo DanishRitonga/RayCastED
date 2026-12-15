@@ -1,21 +1,19 @@
 # 3-fold cross-validation: backbone sweep and mechanism ablations
 
 Date: 2026-11-27.
-Tool: `raycasted/evals/eval_lsp.py` (sole literature-facing evaluator).
-Weights: `last.pt` for every run (see the `best.pt` control below).
-Artefacts: `output/evals/cv3fold/` (backbone sweep) and `output/evals/cv_abl/`
-(mechanism ablations), each with `<tag>.log`, `<tag>.npz`, `<tag>_cohort.json`.
+
+Tool: `raycasted/evals/eval_lsp.py`, the sole literature-facing evaluator.
+
+Weights: `last.pt` for every run. See the `best.pt` control in section 3.
+
+Artefacts: `output/evals/cv3fold/` for the backbone sweep and `output/evals/cv_abl/` for the mechanism ablations. Each directory has `<tag>.log`, `<tag>.npz`, and `<tag>_cohort.json`.
 
 ## Protocol
 
-- Held-out fold only, dense PanNuke GT from the fold parquet (not 64-ray polygons).
-- Raw `nc+1` all-class argmax: a query is kept only when a real class beats the
-  empty column. No confidence threshold, no NMS, no clustering, no deduplication.
-- Per-image bPQ/mPQ (IoU 0.5, Hungarian), reported as the mean over images; the
-  "macro" columns are the mean over the 19 tissue types. F1 is centroid F1 (r=12,
-  global tp/fp/fn).
-- `macro mPQ` is the second column of the evaluator's `Average` line (mean over
-  tissues). It is **not** `mMPQ` from the `Whole-fold totals` block (per-class mean).
+- Use the held-out fold only and dense PanNuke ground truth from the fold parquet. Do not use the 64-ray polygons.
+- Use the raw `nc+1` all-class argmax. A query is kept only when a real class beats the empty column. Do not use a confidence threshold, NMS, clustering, or deduplication.
+- Report per-image bPQ and mPQ (IoU 0.5, Hungarian), then the mean over images. The "macro" columns are the mean over the 19 tissue types. F1 is centroid F1 with radius 12 and global tp, fp, and fn sums.
+- `macro mPQ` is the second column of the evaluator's `Average` line, which is the mean over tissues. It is **not** `mMPQ` from the `Whole-fold totals` block, which is the per-class mean.
 
 ## Rotations
 
@@ -25,18 +23,13 @@ Artefacts: `output/evals/cv3fold/` (backbone sweep) and `output/evals/cv_abl/`
 | r2 | fold2 (2,523) | fold3 (2,722) | fold1 (2,656) | `output/v2-r2` | `nuLiteT-fold2-sep-t12.pt` |
 | r3 | fold3 (2,722) | fold1 (2,656) | fold2 (2,523) | `output/v2-r3` | `nuLiteT-fold3-sep-t12.pt` |
 
-Each rotation has its own frozen NuLite-T oracle, trained on that rotation's
-training fold only, so no rotation ever sees its test fold. Fold binding is
-recorded in each oracle checkpoint and re-checked at load time by
-`raycasted/model/oracle_provenance.py`; every run logs
-`[oracle-provenance] ok: … holds out fold<N>`.
+Each rotation has its own frozen NuLite-T oracle. The oracle is trained only on that rotation's training fold, so no rotation sees its test fold. The checkpoint records the fold binding. `raycasted/model/oracle_provenance.py` re-checks it at load time, and every run logs `[oracle-provenance] ok: … holds out fold<N>`.
 
-All runs: 332 epochs (`--epochs 600 --end 332`), batch 16, identical schedule.
+All runs use 332 epochs (`--epochs 600 --end 332`), batch 16, and an identical schedule.
 
 ## 1. Backbone sweep
 
-Four FastViT variants, everything else byte-identical (same decoder, same loss,
-same 400 grid queries, `nulite_variant` = `det_variant`).
+The sweep compares four FastViT variants. Everything else is byte-identical: same decoder, same loss, same 400 grid queries, and `nulite_variant` equal to `det_variant`.
 
 | rotation | backbone | test fold | bPQ | bDQ | bSQ | mPQ | macro bPQ | macro mPQ | F1 | P | R |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -53,7 +46,7 @@ same 400 grid queries, `nulite_variant` = `det_variant`).
 | r3 | s12 | fold2 | 0.6309 | 0.7753 | 0.8014 | 0.4545 | 0.6438 | 0.4503 | 0.7974 | 0.8341 | 0.7637 |
 | r3 | sa12 | fold2 | 0.6348 | 0.7789 | 0.8044 | 0.4588 | 0.6469 | 0.4591 | 0.7982 | 0.8266 | 0.7716 |
 
-Mean ± sd over the three rotations (the sd is fold variance, not seed noise):
+Mean ± sd over the three rotations. The sd is fold variance, not seed noise.
 
 | backbone | bPQ | mPQ | macro bPQ | macro mPQ | mean F1 |
 |---|---|---|---|---|---|
@@ -62,35 +55,22 @@ Mean ± sd over the three rotations (the sd is fold variance, not seed noise):
 | `fastvit_s12` | 0.6371 ± 0.0054 | 0.4575 ± 0.0057 | 0.6522 ± 0.0073 | 0.4594 ± 0.0122 | 0.7985 |
 | `fastvit_sa12` | 0.6373 ± 0.0028 | 0.4591 ± 0.0054 | 0.6517 ± 0.0042 | 0.4609 ± 0.0065 | 0.7991 |
 
-Reading: the four backbones span 0.0033 mean bPQ and 0.0022 macro mPQ, while a
-single fold moves a fixed backbone by up to 0.010. The rotations, not the
-backbones, dominate: r2 0.6398 > r1 0.6368 > r3 0.6319 mean bPQ. The best
-single-fold ranking (s12 > t12 > t8 on r1) does not survive rotation, so no
-backbone ranking is claimed; sa12 has the best mean bPQ and the tightest spread
-but only +0.0033 over t8, well inside one fold sd.
+Reading: the four backbones span 0.0033 mean bPQ and 0.0022 macro mPQ. A single fold moves a fixed backbone by up to 0.010. The rotations, not the backbones, dominate: r2 0.6398 > r1 0.6368 > r3 0.6319 mean bPQ. The best single-fold ranking (s12 > t12 > t8 on r1) does not survive rotation. No backbone ranking is therefore claimed. sa12 has the best mean bPQ and the tightest spread, but it is only +0.0033 over t8, well inside one fold sd.
 
-Matcher note: `detr_matcher_lsp: true` entered `main/pannuke-thin-t12.yaml` on
-2026-11-03, so the r1 backbone runs (2026-10-31…11-02) used the legacy matching
-cost while r2/r3 and every mechanism arm used the LSP cost; the paired deltas
-replicate across both, and the r1 row is kept pending a post-review re-run.
+Matcher note: `detr_matcher_lsp: true` entered `main/pannuke-thin-t12.yaml` on 2026-11-03. The r1 backbone runs (2026-10-31 to 11-02) therefore used the legacy matching cost. The r2/r3 runs and every mechanism arm used the LSP cost. The paired deltas replicate across both costs. The r1 row is kept pending a post-review re-run.
 
-Fold2 is the hard test fold (lowest bPQ/mPQ on every backbone, largest
-`good_suppressed_bg` cohort 1,308–1,419 vs 1,062–1,180 on r1/r2). SQ is flat
-across all 12 runs (0.8014–0.8089), so polygon quality is saturated and the
-remaining variance is detection/ownership.
+Fold2 is the hard test fold. It has the lowest bPQ and mPQ on every backbone and the largest `good_suppressed_bg` cohort: 1,308–1,419 versus 1,062–1,180 on r1/r2. SQ is flat across all 12 runs (0.8014–0.8089). Polygon quality is therefore saturated, and the remaining variance is detection or ownership.
 
 ## 2. Mechanism ablations (t12)
 
-One mechanism removed per arm, everything else fixed; the shared control is the
-r1/r2/r3 `fastvit_t12` runs from the table above (t12 is the baseline backbone
-because its export/parity path is the validated one).
+The sweep removes one mechanism per arm and holds everything else fixed. The shared control is the r1/r2/r3 `fastvit_t12` runs from the table above. T12 is the baseline backbone because its export and parity path is the validated one.
 
 | arm | change vs control |
 |---|---|
-| `noseedlevel` | `detr_seed_level: false` — the frozen oracle map stops being the fourth cross-attention level |
-| `nocontent` | `detr_seed_in_content: false` — the map stops feeding the content/score path |
-| `nomargin` | `detr_seg_fg_margin_weight` and `detr_viable_owner_fg_weight` both `0.5 → 0.0` |
-| `seedloss` | `detr_seed_map_loss: true` — additive: direct L1(seed_map, InstaSeg EDT) loss switched on |
+| `noseedlevel` | `detr_seed_level: false`. The frozen oracle map stops being the fourth cross-attention level. |
+| `nocontent` | `detr_seed_in_content: false`. The map stops feeding the content and score path. |
+| `nomargin` | `detr_seg_fg_margin_weight` and `detr_viable_owner_fg_weight` both change from `0.5` to `0.0`. |
+| `seedloss` | `detr_seed_map_loss: true`. This is additive: it switches on a direct L1(seed_map, InstaSeg EDT) loss. |
 
 | rotation | arm | test fold | bPQ | bDQ | bSQ | mPQ | macro bPQ | macro mPQ | F1 | P | R |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -119,8 +99,7 @@ Paired deltas against each rotation's own control:
 | `nomargin` | -0.0083 | -0.0091 | -0.0080 | **-0.0085 ± 0.0006** | -0.0060 | -0.0045 | -0.0147 | +0.0023 | -0.0043 | +0.0498 | -0.0463 |
 | `seedloss` | -0.0029 | -0.0034 | -0.0028 | **-0.0030 ± 0.0003** | -0.0022 | -0.0035 | -0.0036 | -0.0007 | -0.0016 | +0.0126 | -0.0137 |
 
-Cohort counts (`*_cohort.json` → `counts`), per rotation r1 / r2 / r3, plus the
-mean change vs control:
+Cohort counts (`*_cohort.json` → `counts`) for r1 / r2 / r3, plus the mean change against the control:
 
 | arm | matched | good_suppressed_bg | unmatched_predictions | Δmatched | Δsuppressed | Δunmatched |
 |---|---:|---:|---:|---:|---:|---:|
@@ -131,58 +110,23 @@ mean change vs control:
 
 ### What each arm shows
 
-- **`nomargin`: the largest and most consistent effect, −0.0085 ± 0.0006 bPQ.**
-  Negative in all three rotations with a spread of 0.0011 (≈14× the paired sd).
-  Shapes get slightly better without it (ΔbSQ +0.0023) while detection gets much
-  worse (ΔbDQ −0.0147, ΔR −0.046, ΔP +0.050). The cohort shift is the whole
-  story: −447 matched, +482 `good_suppressed_bg`, −482 unmatched predictions.
-  The margin pair does not add raw recall; it prevents the one-to-one head from
-  letting already-good polygons die in the empty column.
-- **`noseedlevel`: −0.0038 ± 0.0006 bPQ.** Consistent across folds. Precision and
-  recall barely move (ΔP +0.002, ΔR −0.004, ΔF1 −0.0009) and the `matched`
-  cohort is nearly unchanged (−30), but the polygon metrics drop, SQ most of all
-  (ΔbSQ −0.0034). The frozen foreground map used as the fourth cross-attention
-  level buys polygon shape fidelity, i.e. it acts on geometry.
-- **`nocontent`: +0.0009 ± 0.0020, sign flips across folds — a null.** Together
-  with the arm above this localises the mechanism: the map's contribution comes
-  through the cross-attention geometry path, not through the content/score path.
-- **`seedloss`: −0.0030 ± 0.0003 bPQ, a clean negative.** It fails the
-  pre-registered adoption rule (+0.002 on both bPQ and macro bPQ) in every
-  rotation and is the one arm that trades recall for precision (ΔP +0.013,
-  ΔR −0.014, −123 matched, +108 suppressed, −116 unmatched) with no shape gain
-  (ΔbSQ −0.0007). Directly supervising the map with an EDT L1 loss makes the
-  model more conservative without improving the polygons it can already convert.
+- **`nomargin`: the largest and most consistent effect, −0.0085 ± 0.0006 bPQ.** The delta is negative in all three rotations, with a spread of 0.0011 (approximately 14 times the paired sd). Shapes become slightly better without the margins (ΔbSQ +0.0023), but detection becomes much worse (ΔbDQ −0.0147, ΔR −0.046, ΔP +0.050). The cohort shift explains the result: −447 matched, +482 `good_suppressed_bg`, and −482 unmatched predictions. The margin pair does not add raw recall. It prevents the one-to-one head from letting already-good polygons die in the empty column.
+- **`noseedlevel`: −0.0038 ± 0.0006 bPQ.** The result is consistent across folds. Precision and recall barely move (ΔP +0.002, ΔR −0.004, ΔF1 −0.0009). The `matched` cohort is almost unchanged (−30). The polygon metrics drop, and SQ drops most (ΔbSQ −0.0034). The frozen foreground map used as the fourth cross-attention level buys polygon shape fidelity. It therefore acts on geometry.
+- **`nocontent`: +0.0009 ± 0.0020, with the sign flipping across folds. This is a null.** Together with the arm above, this result localizes the mechanism. The map's contribution comes through the cross-attention geometry path, not through the content or score path.
+- **`seedloss`: −0.0030 ± 0.0003 bPQ, a clean negative.** It fails the pre-registered adoption rule (+0.002 on both bPQ and macro bPQ) in every rotation. It is the only arm that trades recall for precision (ΔP +0.013, ΔR −0.014, −123 matched, +108 suppressed, −116 unmatched). It has no shape gain (ΔbSQ −0.0007). Direct supervision of the map with an EDT L1 loss makes the model more conservative. It does not improve the polygons that the model can already convert.
 
-### Why the paired design is what makes these numbers usable
+### Why the paired design makes these numbers usable
 
-The sd of a *consistent* arm's paired delta is 0.0003–0.0006 bPQ, i.e. 7–14×
-smaller than the 0.0036–0.0054 cross-fold sd of a single run. Because every arm
-is evaluated on the same three held-out folds as its control, effects of about
-0.003 bPQ are resolvable; only `nocontent` genuinely sits inside the noise. This
-is the justification for reporting three-fold rather than single-fold deltas.
+For a consistent arm, the sd of the paired delta is 0.0003–0.0006 bPQ. This value is 7 to 14 times smaller than the 0.0036–0.0054 cross-fold sd of a single run. Every arm is evaluated on the same three held-out folds as its control, so effects of approximately 0.003 bPQ are resolvable. Only `nocontent` genuinely sits inside the noise. This is the justification for reporting three-fold deltas rather than single-fold deltas.
 
 ## 3. Checkpoint-selection control
 
-`last.pt` is used for every number above. A paired `best.pt` sweep over the 12
-backbone runs (`output/evals/cv3fold_best/`) gives mean ΔbPQ **−0.0014**
-(better in 2/12), Δmacro bPQ −0.0019, Δmacro mPQ −0.0017 (better in 0/12):
-selecting on validator bPQ at a plateau costs accuracy on the held-out fold, so
-`last.pt` is the protocol, not just a convention.
+Every number above uses `last.pt`. A paired `best.pt` sweep over the 12 backbone runs (`output/evals/cv3fold_best/`) gives mean ΔbPQ **−0.0014** (better in 2/12), Δmacro bPQ −0.0019, and Δmacro mPQ −0.0017 (better in 0/12). Selection on validator bPQ at a plateau therefore costs accuracy on the held-out fold. `last.pt` is the protocol, not just a convention.
 
 ## 4. Notes and caveats
 
-- All validator (`results.csv`) numbers are trajectory diagnostics only; the
-  tables above come from `eval_lsp.py`. Validator deltas changed sign across
-  rotations for `noseedlevel` and `nocontent` while the held-out deltas did not.
-- `results.csv` column count depends on which loss weights are live (`nomargin`
-  has 29 columns, the others 33), so bPQ must be located by the
-  `metrics/bPQ` header, never by field index.
-- The r1 control was re-evaluated with the rest of the ablation sweep and
-  reproduced the previously published `r1_t12` numbers exactly (bPQ 0.6372,
-  mPQ 0.4561, macro bPQ 0.6566, macro mPQ 0.4618, F1 0.7987, cohorts
-  6,929 / 1,163 / 1,262), so the evaluator is deterministic.
-- Seed noise has never been measured (no configuration has been trained twice
-  with different seeds); the reported sd is fold variance.
-- These are single-seed, single-architecture results; the mechanism arms are
-  t12-only by design, since the backbone sweep shows no resolvable backbone
-  difference to interact with.
+- All validator (`results.csv`) numbers are trajectory diagnostics only. The tables above come from `eval_lsp.py`. Validator deltas changed sign across rotations for `noseedlevel` and `nocontent`, while the held-out deltas did not.
+- The `results.csv` column count depends on which loss weights are active (`nomargin` has 29 columns and the others have 33). Locate bPQ by the `metrics/bPQ` header, never by field index.
+- The r1 control was re-evaluated with the rest of the ablation sweep. It reproduced the previously published `r1_t12` numbers exactly (bPQ 0.6372, mPQ 0.4561, macro bPQ 0.6566, macro mPQ 0.4618, F1 0.7987, cohorts 6,929 / 1,163 / 1,262). The evaluator is therefore deterministic.
+- Seed noise has never been measured. No configuration has been trained twice with different seeds. The reported sd is fold variance.
+- These are single-seed, single-architecture results. The mechanism arms are T12-only by design, because the backbone sweep shows no resolvable backbone difference with which a mechanism could interact.
