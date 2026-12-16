@@ -18,8 +18,6 @@ from ultralytics.utils.metrics import DetMetrics, Metric, ap_per_class
 from raycasted.data.etl.ops.iou import polar_iou_pairwise_flat_torch
 from raycasted.data.etl.utils import constants as _val_const
 from raycasted.data.etl.utils.constants import configure_rays
-from raycasted.evals.polygon_nms import polygon_nms_indices
-from raycasted.model.blocks.head import RayCastDetect
 from raycasted.model.metrics import compute_bpq_from_iou
 
 RAYCAST_DIM = 2 + _val_const.N_RAYS
@@ -118,9 +116,9 @@ class RayCastDetMetrics(DetMetrics):
     @property
     def fitness(self):
         """Fitness: 0.3×mAP50 + 0.7×bPQ — weights bPQ higher for mask-quality selection."""
-        mAP50 = self.shapely.mean_results()[2]
+        map50 = self.shapely.mean_results()[2]
         bpq = self.bpq_sum / max(self.bpq_count, 1)
-        return 0.3 * mAP50 + 0.7 * bpq
+        return 0.3 * map50 + 0.7 * bpq
 
     @property
     def results_dict(self):
@@ -153,28 +151,13 @@ class RayCastValidator(DetectionValidator):
     the primary validation track and raw metrics are retained as telemetry.
     """
 
-    def __init__(
-        self,
-        dataloader=None,
-        save_dir=None,
-        args=None,
-        _callbacks=None,
-        duplicate_eval=False,
-        polygon_nms_iou=0.5,
-    ):
+    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks=None):
         super().__init__(dataloader, save_dir, args, _callbacks)
         self.args.task = 'detect'
         self.iouv = torch.linspace(0.5, 0.95, 10)
         self.niou = self.iouv.numel()
         self.metrics = RayCastDetMetrics()
-        self.duplicate_eval = bool(duplicate_eval)
-        self.polygon_nms_iou = float(polygon_nms_iou)
-        if not 0.0 <= self.polygon_nms_iou <= 1.0:
-            raise ValueError('polygon_nms_iou must be in [0, 1]')
-        self.raw_metrics = RayCastDetMetrics() if self.duplicate_eval else None
-        self.raw_prediction_count = 0
-        self.nms_prediction_count = 0
-        self.raycast_dim = 2 + _val_const.N_RAYS  # default; overwritten in init_metrics from model head
+        self.raycast_dim = 2 + _val_const.N_RAYS
 
     def get_desc(self):
         """Return a formatted header string for polygon + bPQ metrics."""
@@ -212,23 +195,11 @@ class RayCastValidator(DetectionValidator):
         self.seen = 0
         self.jdict = []
         self.metrics = RayCastDetMetrics(names=model.names)
-        self.raw_metrics = RayCastDetMetrics(names=model.names) if self.duplicate_eval else None
-        self.raw_prediction_count = 0
-        self.nms_prediction_count = 0
-        self.confusion_matrix = None  # skip — incompatible with polygon format
-        # Derive raycast_dim from model head — traverse nested model structure
-        # During training: model is DetectionModel, model.model is nn.Sequential
-        # During final_eval: model.model may be DetectionModel again (unwrapped)
-        head = model
-        while hasattr(head, 'model') and not isinstance(head, RayCastDetect):
-            child = head.model
-            if isinstance(child, (list, torch.nn.Sequential)):
-                head = child[-1]
-                break
-            head = child
+        self.confusion_matrix = None
+        head = getattr(model, 'detr', model)
         self.raycast_dim = getattr(head, 'raycast_dim', 2 + _val_const.N_RAYS)
         self.n_rays = getattr(head, 'n_rays', _val_const.N_RAYS)
-        self.no_object = bool(getattr(head, 'no_object', False))
+        self.no_object = True
         configure_rays(self.n_rays)
 
     def finalize_metrics(self, *args, **kwargs):
@@ -245,49 +216,22 @@ class RayCastValidator(DetectionValidator):
             list[dict] with keys 'bboxes' [N,raycast_dim], 'conf' [N], 'cls' [N].
         """
         pred_tensor = preds[0] if isinstance(preds, (list, tuple)) else preds
-        n_channels = pred_tensor.shape[-1]
-
-        if n_channels == self.raycast_dim + 2:
-            # Detect head format: max_conf + cls_idx
-            conf_idx = self.raycast_dim
-            cls_idx = self.raycast_dim + 1
-            outputs = []
-            for i in range(pred_tensor.shape[0]):
-                det = pred_tensor[i]
-                mask = det[:, conf_idx] > self.args.conf
-                outputs.append(
-                    {
-                        'bboxes': det[mask, : self.raycast_dim],
-                        'conf': det[mask, conf_idx],
-                        'cls': det[mask, cls_idx],
-                    }
-                )
-        else:
-            # RTDETRDecoder format: per-class scores. With the ∅ ("no object")
-            # head the last column is P(no-object); decode matching the eval_lsp
-            # protocol: drop a query iff its overall argmax is the ∅ column, and
-            # use conf = 1 - P(∅) with cls = argmax over the real classes (instead
-            # of a raw max over all nc+1 columns, which can select ∅ as a class).
-            all_scores = pred_tensor[..., self.raycast_dim :]
-            if self.no_object:
-                no_obj = all_scores[..., -1]
-                real_scores = all_scores[..., :-1]
-                is_bg = all_scores.argmax(dim=-1) == all_scores.shape[-1] - 1
-                conf = 1.0 - no_obj.sigmoid()
-                cls = real_scores.argmax(dim=-1)
-            else:
-                conf, cls = all_scores.max(dim=-1)
-                is_bg = torch.zeros_like(conf, dtype=torch.bool)
-            outputs = []
-            for i in range(pred_tensor.shape[0]):
-                mask = (conf[i] > self.args.conf) & (~is_bg[i])
-                outputs.append(
-                    {
-                        'bboxes': pred_tensor[i, mask, : self.raycast_dim],
-                        'conf': conf[i, mask],
-                        'cls': cls[i, mask],
-                    }
-                )
+        all_scores = pred_tensor[..., self.raycast_dim :]
+        no_obj = all_scores[..., -1]
+        real_scores = all_scores[..., :-1]
+        is_bg = all_scores.argmax(dim=-1) == all_scores.shape[-1] - 1
+        conf = 1.0 - no_obj.sigmoid()
+        cls = real_scores.argmax(dim=-1)
+        outputs = []
+        for i in range(pred_tensor.shape[0]):
+            mask = (conf[i] > self.args.conf) & (~is_bg[i])
+            outputs.append(
+                {
+                    'bboxes': pred_tensor[i, mask, : self.raycast_dim],
+                    'conf': conf[i, mask],
+                    'cls': cls[i, mask],
+                }
+            )
         return outputs
 
     def _prepare_batch(self, si, batch):
@@ -327,20 +271,6 @@ class RayCastValidator(DetectionValidator):
         if self.args.single_cls:
             pred['cls'] *= 0
         return pred
-
-    def _polygon_nms_pred(self, pred):
-        """Apply class-agnostic exact polygon-IoU NMS to one image."""
-        if pred['bboxes'].shape[0] == 0:
-            return pred
-        keep = polygon_nms_indices(
-            pred['bboxes'].detach().cpu().numpy(),
-            pred['conf'].detach().cpu().numpy(),
-            iou_threshold=self.polygon_nms_iou,
-            class_ids=pred['cls'].detach().cpu().numpy(),
-            class_agnostic=True,
-        )
-        keep = torch.as_tensor(keep, device=pred['bboxes'].device, dtype=torch.long)
-        return {key: value[keep] for key, value in pred.items()}
 
     def _process_batch(self, preds, batch):
         """Compute GPU Polar IoU true-positive matrix and return IoU matrix.
@@ -405,12 +335,6 @@ class RayCastValidator(DetectionValidator):
             self.seen += 1
             pbatch = self._prepare_batch(si, batch)
             predn = self._prepare_pred(pred)
-
-            if self.duplicate_eval:
-                self.raw_prediction_count += int(predn['cls'].shape[0])
-                self._update_metric_track(self.raw_metrics, predn, pbatch)
-                predn = self._polygon_nms_pred(predn)
-                self.nms_prediction_count += int(predn['cls'].shape[0])
             self._update_metric_track(self.metrics, predn, pbatch)
 
     def get_stats(self):
@@ -418,23 +342,6 @@ class RayCastValidator(DetectionValidator):
         self.metrics.process(save_dir=self.save_dir, plot=self.args.plots, on_plot=self.on_plot)
         results = self.metrics.results_dict
         self.metrics.clear_stats()
-        if self.duplicate_eval:
-            self.raw_metrics.process(save_dir=self.save_dir, plot=False, on_plot=None)
-            raw_results = self.raw_metrics.results_dict
-            self.raw_metrics.clear_stats()
-            raw_names = {
-                'metrics/precision(P)': 'metrics/raw_precision(P)',
-                'metrics/recall(P)': 'metrics/raw_recall(P)',
-                'metrics/mAP50(P)': 'metrics/raw_mAP50(P)',
-                'metrics/mAP50-95(P)': 'metrics/raw_mAP50-95(P)',
-                'metrics/bPQ': 'metrics/raw_bPQ',
-                'metrics/bSQ': 'metrics/raw_bSQ',
-                'metrics/bDQ': 'metrics/raw_bDQ',
-            }
-            results.update({raw_names[key]: value for key, value in raw_results.items() if key in raw_names})
-            results['metrics/raw_predictions'] = self.raw_prediction_count
-            results['metrics/nms_predictions'] = self.nms_prediction_count
-            results['metrics/nms_keep_ratio'] = self.nms_prediction_count / max(self.raw_prediction_count, 1)
         return results
 
     def plot_predictions(self, batch, preds, ni):

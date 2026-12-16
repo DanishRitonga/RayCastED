@@ -179,10 +179,8 @@ def main():
         return
 
     if args.weights:
-        from raycasted.model.register import register_raycast_head
         import torch
 
-        register_raycast_head()
         model = torch.load(args.weights, map_location='cpu', weights_only=False)
         if isinstance(model, dict):
             model = model.get('model') or model.get('ema') or model

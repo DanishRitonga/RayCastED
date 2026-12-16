@@ -15,7 +15,6 @@ import torch
 
 from raycasted.export.postprocess import postprocess_raw_output
 from raycasted.model.annotate import RayCastAnnotator
-from raycasted.model.register import register_raycast_head
 
 
 class RayCastDemoInference:
@@ -27,8 +26,6 @@ class RayCastDemoInference:
     """
 
     def __init__(self, weights_path: str, device: str = 'auto'):
-        register_raycast_head()
-
         if device == 'auto':
             device = 'cuda' if torch.cuda.is_available() else 'cpu'
         self.device = torch.device(device)

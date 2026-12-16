@@ -24,21 +24,19 @@ NQ = 16
 IMG = 64
 
 
-def _model(backbone='frozen', seed_map_loss=False, lambda_seg=1.0, **over):
+def _model(seed_map_loss=False, lambda_seg=1.0, **over):
     kwargs = dict(
         nc=5,
         n_rays=N_RAYS,
         variant='fastvit_t8',
-        det_variant='fastvit_t8',
-        backbone=backbone,
-        pretrained=False,
         lambda_seg=lambda_seg,
         seed_map_loss=seed_map_loss,
-        nq=NQ,
         ndl=2,
         hd=32,
         d_ffn=64,
         grid_size=0.25,
+        shared_layer_groups=0,
+        recast=False,
         verbose=False,
     )
     kwargs.update(over)
@@ -72,14 +70,7 @@ def _batch(bs=1, anns=3):
 
 def test_default_off_keeps_seg_loss_inert_in_frozen_layout():
     """Without the opt-in key the frozen prior must stay unsupervised."""
-    model = _model(backbone='frozen')
-    assert model.seed_map_loss is False
-    assert model.lambda_seg == 0.0
-
-
-def test_default_off_keeps_seg_loss_inert_in_two_stream_layout():
-    """two_stream shares the frozen-prior contract and must match."""
-    model = _model(backbone='two_stream')
+    model = _model()
     assert model.seed_map_loss is False
     assert model.lambda_seg == 0.0
 

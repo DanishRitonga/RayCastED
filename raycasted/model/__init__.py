@@ -1,26 +1,18 @@
 """RayCastED — Model package.
 
-Provides RayCastDetect head, loss functions, prediction pipeline,
-validation, training, and registration utilities for raycast polygon
-detectors with the Ultralytics YOLO framework.
+Active exports cover the NuLite-DETR model, trainer, validator, annotator,
+and prediction-path helpers. Legacy FCN modules are archived under
+``archive/fcn/``.
 """
 
 from .annotate import RayCastAnnotator
-from .blocks.head import RayCastDetect, RayRefinementBlock
-from .loss import RayCastDetectionLoss, RayCastE2ELoss
-from .predict import RayCastPredictor
-from .register import register_raycast_head
+from .nulite_detr_model import NuLiteRayCastDETRModel
 from .train import RayCastTrainer
 from .val import RayCastValidator
 
 __all__ = [
+    'NuLiteRayCastDETRModel',
     'RayCastAnnotator',
-    'RayCastDetect',
-    'RayCastDetectionLoss',
-    'RayCastE2ELoss',
-    'RayCastPredictor',
     'RayCastTrainer',
     'RayCastValidator',
-    'RayRefinementBlock',
-    'register_raycast_head',
 ]

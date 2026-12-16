@@ -38,8 +38,6 @@ def make_head(**kwargs):
         d_ffn=64,
         n_rays=8,
         grid_size=0.25,
-        seed_feature=False,
-        mds=False,
         **kwargs,
     )
 
@@ -76,8 +74,7 @@ def test_decoder_recast_preserves_budget_and_backward():
         handle.remove()
 
 
-@pytest.mark.parametrize('kwargs', [dict(respawn=True), dict(no_object=False), dict(recast_after_layer=4)])
-def test_invalid_combinations(kwargs):
-    """Reject incompatible or ineffective experiment settings."""
+def test_invalid_recast_layer():
+    """Reject a recast insertion at the final decoder layer."""
     with pytest.raises(ValueError):
-        make_head(recast=True, **kwargs)
+        make_head(recast=True, recast_after_layer=4)

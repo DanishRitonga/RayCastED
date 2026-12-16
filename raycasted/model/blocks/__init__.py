@@ -1,24 +1,16 @@
 """Custom building blocks for RayCastED models.
 
-This module contains custom neural network blocks used in RayCastED:
-- head: RayCastDetect polygon detection head
-- resoconv: ResoConv (wavelet-based downsampling with SE attention)
+Active NuLite-DETR blocks live in ``nulite`` and ``nulite_detr``. Legacy FCN
+blocks are archived under ``archive/fcn/``.
 """
 
-from raycasted.model.blocks.head import (
-    RAYCAST_DIM,
-    RayCastDetect,
-    RayRefinementBlock,
-)
-from raycasted.model.blocks.dcn_blocks import C3k2_DCN
-from raycasted.model.blocks.resoconv import ResoConv, ResoConvHybrid
+from raycasted.model.blocks.nulite import NuLiteEncoderDecoder, NuLiteSegOracle, _ConvBlock
+from raycasted.model.blocks.nulite_detr import NuLiteDETRDecoder, SegmentationQueryRecast
 
 __all__ = [
-    'C3k2_DCN',
-    'RayCastDetect',
-    'RayRefinementBlock',
-    'ResoConv',
-    # Backward-compat alias (old checkpoints)
-    'ResoConvHybrid',
-    'RAYCAST_DIM',
+    'NuLiteDETRDecoder',
+    'NuLiteEncoderDecoder',
+    'NuLiteSegOracle',
+    'SegmentationQueryRecast',
+    '_ConvBlock',
 ]

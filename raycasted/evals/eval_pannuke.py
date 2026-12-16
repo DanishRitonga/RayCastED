@@ -42,7 +42,6 @@ from raycasted.model.metrics import (
     compute_aji,
     resolve_mask_overlaps,
 )
-from raycasted.model.register import register_raycast_head
 from raycasted.evals.eval_polygon import compute_polygon_metrics_streaming
 
 
@@ -435,28 +434,11 @@ def _diagnose_recall(results, num_classes):
 
 
 def load_model(weights_path: str, device: torch.device):
-    """Load trained RayCastED model from checkpoint."""
-    register_raycast_head()
+    """Load a trained model checkpoint."""
     ckpt = torch.load(weights_path, map_location=device, weights_only=False)
     model = ckpt.get('model') or ckpt.get('ema') if isinstance(ckpt, dict) else ckpt
     model = model.float().to(device)
     model.eval()
-    detr = getattr(model, 'detr', None)
-    if detr is not None:
-        for attr, default in (
-            ('query_block_size', 0.0),
-            ('content_top', False),
-            ('content_top_channels', 0),
-            ('seed_resize', 'bilinear'),
-            ('seed_resize_frac', 0.25),
-            ('seed_level', False),
-            ('seed_level_stride', 4),
-            ('layer_schedule', None),
-            ('query_selection', 'grid'),
-            ('mds', False),
-        ):
-            if not hasattr(detr, attr):
-                setattr(detr, attr, default)
     return model
 
 

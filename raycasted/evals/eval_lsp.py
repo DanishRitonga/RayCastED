@@ -496,9 +496,7 @@ def main():
 
     from raycasted.data.etl.utils import constants as _const
     from raycasted.evals.eval_pannuke import load_model
-    from raycasted.model.register import register_raycast_head
 
-    register_raycast_head()
     _const.configure_rays(64)
 
     device = torch.device('cuda' if args.device != 'cpu' else 'cpu')

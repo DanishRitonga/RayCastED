@@ -171,8 +171,8 @@ check_arm_flags() {  # $1 recipe, $2 arm
     nocontent)
       grep -Eq '^[[:space:]]*detr_seed_in_content:[[:space:]]*false' "$recipe" || ok=1 ;;
     nomargin)
-      grep -Eq '^[[:space:]]*detr_seg_fg_margin_weight:[[:space:]]*0(\.0+)?[[:space:]]*#' "$recipe" || ok=1
-      grep -Eq '^[[:space:]]*detr_viable_owner_fg_weight:[[:space:]]*0(\.0+)?[[:space:]]*#' "$recipe" || ok=1 ;;
+      grep -Eq '^[[:space:]]*detr_seg_fg_margin_weight:[[:space:]]*0(\.0+)?[[:space:]]*$' "$recipe" || ok=1
+      grep -Eq '^[[:space:]]*detr_viable_owner_fg_weight:[[:space:]]*0(\.0+)?[[:space:]]*$' "$recipe" || ok=1 ;;
     seedloss)
       # The only additive arm: its flag must be ON, and the control must not be.
       grep -Eq '^[[:space:]]*detr_seed_map_loss:[[:space:]]*true' "$recipe" || ok=1 ;;

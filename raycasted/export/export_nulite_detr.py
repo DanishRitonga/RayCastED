@@ -29,7 +29,6 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-import raycasted.model.register  # noqa: F401  (registers custom modules for unpickling)
 from raycasted.evals.eval_pannuke import load_model
 
 

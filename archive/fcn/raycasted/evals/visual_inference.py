@@ -21,7 +21,6 @@ from torch.utils.data import DataLoader
 from raycasted.data.etl.loader.raycast_dataset import RayCastTileDataset
 from raycasted.data.etl.ops.convert import decode_to_vertices
 from raycasted.data.etl.utils.constants import configure_rays
-from raycasted.model.register import register_raycast_head
 
 CLASS_COLORS = [
     (0, 255, 0),  # Green  — Neoplastic
@@ -33,7 +32,6 @@ CLASS_COLORS = [
 
 
 def load_model(weights_path: str, device: torch.device):
-    register_raycast_head()
     ckpt = torch.load(weights_path, map_location=device, weights_only=False)
     model = ckpt['model'] if isinstance(ckpt, dict) else ckpt
     return model.float().to(device).eval()

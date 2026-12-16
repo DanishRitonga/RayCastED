@@ -42,8 +42,10 @@ The collated batch adds a `batch_idx` column at the front. `RayCastTileDataset._
 | `raycasted/model/train_nulite_seg.py` | standalone oracle trainer |
 | `raycasted/evals/eval_lsp.py` | the only literature-facing evaluator |
 | `raycasted/evals/eval_lsp_deploy.py` | the same protocol through ONNX Runtime / TensorRT |
-| `main/*.yaml` | recipes. `main/pannuke-thin-t12.yaml` is the baseline. `main/pannuke-thin-t8.yaml` is the smaller variant. |
+| `main/*.yaml` | retained recipes. `main/pannuke-thin-t12.yaml` is the baseline. `main/pannuke-thin-t8.yaml` is the smaller variant. |
 | `scripts/` | oracle, thin-model, CV and ablation runners |
+| `archive/fcn/` | archived legacy YOLO26/FCN code, configs, and tests |
+| `archive/experiments/` | archived closed-mechanism configs, runners, and tests |
 
 ## Commands
 
@@ -55,8 +57,7 @@ uv sync
 uv run ruff check . && uv run ruff format .
 
 # Tests
-uv run python -m pytest tests/phase_6/ -x -q
-uv run python -m pytest tests/phase_6/test_loss.py::test_constructor -xvs
+uv run python -m pytest tests/phase_10/ -x -q
 
 # Pipeline stages
 uv run python -m raycasted.pipeline --config main/dataset.yaml --output output/ --stage ingest --dataset PanNuke

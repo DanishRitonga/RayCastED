@@ -308,8 +308,7 @@ def main():  # noqa: D103
     if args.end is not None and not 1 <= args.end <= args.epochs:
         parser.error('--end must be between 1 and --epochs')
 
-    # Read variant/model from config if not overridden by CLI
-    variant = args.variant
+    # Read model override from config if not overridden by CLI
     config_model = None
     if args.model is None:
         try:
@@ -318,13 +317,13 @@ def main():  # noqa: D103
             with open(args.config) as f:
                 cfg = _yaml.safe_load(f)
             gs = cfg.get('global_settings', {})
-            variant = gs.get('variant', args.variant)
-            config_model = gs.get('model')  # e.g. "yolo26s-p2.yaml" overrides variant
+            config_model = gs.get('model')
         except Exception:
             pass
 
-    # Build training overrides from CLI args
-    model_yaml = args.model or config_model or f'yolo26{variant}.yaml'
+    # Build training overrides from CLI args. NuLite-DETR builds its model in
+    # Python; this placeholder is never loaded as a YAML file.
+    model_yaml = args.model or config_model or 'nulite_detr'
     training_overrides = {
         'model': model_yaml,
         'optimizer': 'MuSGD',
