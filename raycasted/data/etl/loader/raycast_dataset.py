@@ -66,9 +66,6 @@ class RayCastTileDataset(Dataset):
         # Detect n_rays from the first tile's annotation shape
         self._detect_n_rays()
 
-        # Compatibility: Ultralytics plot_training_labels reads dataset.labels
-        self.labels = self._build_labels()
-
         # Class and tissue distributions for weighted sampling (lazy — built on first access)
         self._tile_classes: list[np.ndarray] | None = None
         self._tissues: np.ndarray | None = None
@@ -98,34 +95,6 @@ class RayCastTileDataset(Dataset):
                     )
                 return
         self.n_rays = _const.N_RAYS  # fallback if all tiles are empty
-
-    def _build_labels(self) -> list[dict]:
-        """Build Ultralytics-compatible labels list for plot_training_labels.
-
-        Ultralytics' DetectionTrainer.plot_training_labels() reads
-        dataset.labels and expects a list of dicts with 'bboxes' and 'cls'
-        keys. We provide cx/cy as a pseudo-bbox so the plotting code
-        doesn't crash, even though we don't use bboxes for training.
-        """
-        labels = []
-        for path in self.tile_paths:
-            data = np.load(path)
-            anns = data.get('annotations', data.get('bboxes'))
-            if anns is None or len(anns) == 0:
-                labels.append({'bboxes': np.zeros((0, 4), dtype=np.float32), 'cls': np.zeros((0,), dtype=np.float32)})
-                continue
-            # Filter Ignore class
-            valid = anns[anns[:, 0] != 255]
-            if len(valid) == 0:
-                labels.append({'bboxes': np.zeros((0, 4), dtype=np.float32), 'cls': np.zeros((0,), dtype=np.float32)})
-                continue
-            # Use cx/cy as pseudo xyxy bbox for compatibility
-            cx = valid[:, 1]
-            cy = valid[:, 2]
-            bboxes = np.stack([cx, cy, cx, cy], axis=1).astype(np.float32)
-            cls = valid[:, 0].astype(np.float32)
-            labels.append({'bboxes': bboxes, 'cls': cls})
-        return labels
 
     def _build_class_tissue_index(self) -> None:
         """Scan all tiles once to build per-tile class lists and tissue IDs.

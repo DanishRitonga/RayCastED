@@ -1,6 +1,6 @@
 """NuLite DETR decoder: fixed grid queries over the NuLite foreground prior.
 
-Subclasses ultralytics' ``RTDETRDecoder`` for the deformable transformer
+Subclasses the vendored ``RTDETRDecoder`` for the deformable transformer
 machinery and inlines the ray-polygon parts:
 
 - polygon regression heads (``2 + n_rays``), xy in sigmoid space, rays in exp
@@ -17,10 +17,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn.init import constant_, xavier_uniform_
-from ultralytics.nn.modules.head import RTDETRDecoder
-from ultralytics.nn.modules.transformer import MLP
 
 from raycasted.data.etl.utils import constants as _const
+from raycasted.model.blocks._vendor.decoder import RTDETRDecoder
+from raycasted.model.blocks._vendor.transformer import MLP
 
 
 class SegmentationQueryRecast(nn.Module):

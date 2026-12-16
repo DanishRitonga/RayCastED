@@ -1,9 +1,8 @@
 """Warm-start a NuLite-DETR detector from a stripped checkpoint (option B).
 
-`--resume` cannot be used for this: `final_eval` calls `strip_optimizer`, which
-removes epoch/optimizer/updates from the saved checkpoint, and ultralytics
-`check_resume` then restores the *stale* `train_args` wholesale (including
-`epochs: 600`), so `--epochs` overrides are silently ignored.
+`--resume` cannot be used for this: a stripped checkpoint lacks the resume
+schedule, and resume restores the saved `train_args` wholesale (including
+`epochs: 600`), so `--epochs` overrides would be silently ignored.
 
 This script instead constructs the trainer directly with an explicit weight
 transfer and a fresh cosine schedule of the requested length. The source
@@ -24,6 +23,7 @@ import torch
 from raycasted.data.etl.utils import constants as _const
 from raycasted.data.etl.utils.config import ETLConfig
 from raycasted.model.train import RayCastTrainer
+from raycasted.training.checkpoint import load_checkpoint
 
 
 def parse_args(argv=None):
@@ -49,7 +49,7 @@ def main(argv=None):
 
     training_config = ETLConfig(args.recipe).training
 
-    ckpt = torch.load(args.weights, map_location='cpu', weights_only=False)
+    ckpt = load_checkpoint(args.weights, map_location='cpu')
     src_args = dict(ckpt.get('train_args') or {})
     model_obj = ckpt.get('model') if ckpt.get('model') is not None else ckpt.get('ema')
     if model_obj is None:

@@ -1,74 +1,51 @@
-"""RayCastED — Polygon Validation Metrics (Phase 8).
+"""RayCastED — standalone polygon validation metrics and loop.
 
-RayCastValidator subclasses DetectionValidator, replacing bounding-box IoU
-with GPU-accelerated Polar IoU. Reports polar mAP and bPQ (from Polar IoU).
-
-bPQ is used as the primary model selection metric (fitness).
-
-Spec reference: docs/project.md section 15
+Computes polar-IoU mAP and bPQ (via polar IoU) without Ultralytics.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
-from ultralytics.models.yolo.detect.val import DetectionValidator
-from ultralytics.utils.metrics import DetMetrics, Metric, ap_per_class
 
 from raycasted.data.etl.ops.iou import polar_iou_pairwise_flat_torch
 from raycasted.data.etl.utils import constants as _val_const
 from raycasted.data.etl.utils.constants import configure_rays
 from raycasted.model.metrics import compute_bpq_from_iou
+from raycasted.training.metrics import DetMetrics, Metric, ap_per_class
 
 RAYCAST_DIM = 2 + _val_const.N_RAYS
 
 
-# ---------------------------------------------------------------------------
-# RayCastDetMetrics
-# ---------------------------------------------------------------------------
-
-
 class RayCastDetMetrics(DetMetrics):
-    """Polygon detection metrics: polar mAP + bPQ (from Polar IoU).
-
-    Extends DetMetrics with two metric tracks:
-      - shapely: mAP computed using Polar IoU
-      - bpq: binary Panoptic Quality via Polar IoU (primary fitness)
-
-    Stats dict keys:
-      - tp_shapely: Polar IoU true-positive matrix
-      - conf, pred_cls, target_cls, target_img: shared across all tracks
-
-    bPQ is accumulated per-image in bpq_sum / bpq_count (not via ap_per_class).
-    """
+    """Polygon detection metrics: polar mAP + bPQ (from polar IoU)."""
 
     def __init__(self, names=None):
+        """Initialize polygon metric tracks."""
         super().__init__(names or {})
         self.shapely = Metric()
         self.stats = dict(tp_shapely=[], conf=[], pred_cls=[], target_cls=[], target_img=[])
-        self.box = Metric()  # kept for DetMetrics compatibility but unused
+        self.box = Metric()
         self.bpq_sum = 0.0
         self.bpq_count = 0
         self.bsq_sum = 0.0
         self.bdq_sum = 0.0
 
     def process(self, save_dir=Path('.'), plot=False, on_plot=None):
-        """Compute mAP from shapely true-positive stats."""
+        """Compute mAP from polygon true-positive stats."""
         stats = {k: np.concatenate(v, 0) for k, v in self.stats.items()}
-
-        # Always compute GT counts — needed even when all predictions are filtered
         if len(stats.get('target_cls', [])) > 0:
             self.nt_per_class = np.bincount(stats['target_cls'].astype(int), minlength=len(self.names))
             self.nt_per_image = np.bincount(stats['target_img'].astype(int), minlength=len(self.names))
         else:
             self.nt_per_class = np.zeros(len(self.names), dtype=int)
             self.nt_per_image = np.zeros(len(self.names), dtype=int)
-
         if len(stats.get('tp_shapely', [])) == 0:
             return stats
-
-        # Shapely polygon mAP
-        results_shapely = ap_per_class(
+        results = ap_per_class(
             stats['tp_shapely'],
             stats['conf'],
             stats['pred_cls'],
@@ -80,13 +57,12 @@ class RayCastDetMetrics(DetMetrics):
             prefix='Poly',
         )[2:]
         self.shapely.nc = len(self.names)
-        self.shapely.update(results_shapely)
-
+        self.shapely.update(results)
         return stats
 
     @property
     def keys(self):
-        """Return metric key names for shapely and bPQ tracks."""
+        """Return metric key names."""
         return [
             'metrics/precision(P)',
             'metrics/recall(P)',
@@ -98,31 +74,33 @@ class RayCastDetMetrics(DetMetrics):
         ]
 
     def mean_results(self):
-        """Return mean results for shapely and bPQ tracks."""
-        bpq = self.bpq_sum / max(self.bpq_count, 1)
-        bsq = self.bsq_sum / max(self.bpq_count, 1)
-        bdq = self.bdq_sum / max(self.bpq_count, 1)
-        return self.shapely.mean_results() + [bpq, bsq, bdq]
+        """Return mean polygon AP, bPQ, bSQ, bDQ."""
+        n = max(self.bpq_count, 1)
+        return self.shapely.mean_results() + [
+            self.bpq_sum / n,
+            self.bsq_sum / n,
+            self.bdq_sum / n,
+        ]
 
     def class_result(self, i):
-        """Return per-class results for shapely track."""
+        """Return per-class results for the polygon AP track."""
         return self.shapely.class_result(i)
 
     @property
     def maps(self):
-        """Return mAP scores per class (shapely track)."""
+        """Return per-class polygon AP."""
         return self.shapely.maps
 
     @property
     def fitness(self):
-        """Fitness: 0.3×mAP50 + 0.7×bPQ — weights bPQ higher for mask-quality selection."""
+        """Fitness: 0.3 * mAP50 + 0.7 * bPQ."""
         map50 = self.shapely.mean_results()[2]
         bpq = self.bpq_sum / max(self.bpq_count, 1)
         return 0.3 * map50 + 0.7 * bpq
 
     @property
     def results_dict(self):
-        """Return dict of all metrics."""
+        """Return all metrics as a dict."""
         keys = [*self.keys, 'fitness']
         values = [*self.mean_results(), self.fitness]
         return dict(zip(keys, values))
@@ -135,32 +113,36 @@ class RayCastDetMetrics(DetMetrics):
         self.bpq_count += 1
 
 
-# ---------------------------------------------------------------------------
-# RayCastValidator
-# ---------------------------------------------------------------------------
-
-
-class RayCastValidator(DetectionValidator):
-    """Polygon detection validator with GPU Polar IoU.
-
-    Subclasses DetectionValidator, replacing bounding-box IoU with GPU-accelerated
-    Polar IoU (same metric used in training loss). Reports polar mAP and bPQ.
-
-    The standard one-to-one path is NMS-free.  When the explicit duplicate
-    training experiment is enabled, class-agnostic polygon NMS metrics become
-    the primary validation track and raw metrics are retained as telemetry.
-    """
+class RayCastValidator:
+    """Standalone polygon validator with polar IoU and bPQ."""
 
     def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks=None):
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = 'detect'
+        """Initialize validator state."""
+        self.args = args if args is not None else SimpleNamespace(
+            task='detect', conf=0.001, half=False, single_cls=False, plots=False
+        )
+        self.dataloader = dataloader
+        self.save_dir = Path(save_dir) if save_dir else Path('.')
+        self.callbacks = _callbacks or {}
+        self.device = torch.device('cpu')
+        self.training = False
         self.iouv = torch.linspace(0.5, 0.95, 10)
         self.niou = self.iouv.numel()
         self.metrics = RayCastDetMetrics()
-        self.raycast_dim = 2 + _val_const.N_RAYS
+        self.raycast_dim = RAYCAST_DIM
+        self.n_rays = _val_const.N_RAYS
+        self.seen = 0
+        self.names = {}
+        self.nc = 0
+        self.end2end = False
+        self.jdict = []
+        self.confusion_matrix = None
+        self.plt = None
+        self.on_plot = None
+        self.last_loss_items = None
 
     def get_desc(self):
-        """Return a formatted header string for polygon + bPQ metrics."""
+        """Return formatted metric header."""
         return ('%22s' + '%11s' * 9) % (
             'Class',
             'Images',
@@ -175,20 +157,15 @@ class RayCastValidator(DetectionValidator):
         )
 
     def preprocess(self, batch):
-        """Move batch to device without /255 — images already normalised by RayCastTileDataset.
-
-        Parent DetectionValidator.preprocess divides by 255, but our dataset
-        already returns float32 images in [0, 1]. Double-normalising produces
-        near-zero inputs that kill all predictions, causing mAP collapse.
-        """
+        """Move batch to device without /255 (dataset already normalizes)."""
         for k, v in batch.items():
             if isinstance(v, torch.Tensor):
                 batch[k] = v.to(self.device, non_blocking=self.device.type == 'cuda')
-        batch['img'] = batch['img'].half() if self.args.half else batch['img'].float()
+        batch['img'] = batch['img'].half() if getattr(self.args, 'half', False) else batch['img'].float()
         return batch
 
     def init_metrics(self, model):
-        """Initialize validation metrics for polygon detection."""
+        """Initialize metric state from model metadata."""
         self.names = model.names
         self.nc = len(model.names)
         self.end2end = getattr(model, 'end2end', False)
@@ -197,24 +174,42 @@ class RayCastValidator(DetectionValidator):
         self.metrics = RayCastDetMetrics(names=model.names)
         self.confusion_matrix = None
         head = getattr(model, 'detr', model)
-        self.raycast_dim = getattr(head, 'raycast_dim', 2 + _val_const.N_RAYS)
+        self.raycast_dim = getattr(head, 'raycast_dim', RAYCAST_DIM)
         self.n_rays = getattr(head, 'n_rays', _val_const.N_RAYS)
-        self.no_object = True
         configure_rays(self.n_rays)
 
     def finalize_metrics(self, *args, **kwargs):
-        """Skip confusion matrix plotting — incompatible with raycast polygon data."""
+        """No plotting finalization needed."""
+
+    def match_predictions(self, pred_classes, true_classes, iou, use_scipy: bool = False):
+        """Match predictions to ground-truth objects using IoU thresholds."""
+        correct = np.zeros((pred_classes.shape[0], self.iouv.shape[0])).astype(bool)
+        correct_class = true_classes[:, None] == pred_classes
+        iou = iou * correct_class
+        iou = iou.cpu().numpy()
+        for i, threshold in enumerate(self.iouv.cpu().tolist()):
+            if use_scipy:
+                import scipy.optimize
+
+                cost_matrix = iou * (iou >= threshold)
+                if cost_matrix.any():
+                    labels_idx, detections_idx = scipy.optimize.linear_sum_assignment(cost_matrix, maximize=True)
+                    valid = cost_matrix[labels_idx, detections_idx] > 0
+                    if valid.any():
+                        correct[detections_idx[valid], i] = True
+            else:
+                matches = np.nonzero(iou >= threshold)
+                matches = np.array(matches).T
+                if matches.shape[0]:
+                    if matches.shape[0] > 1:
+                        matches = matches[iou[matches[:, 0], matches[:, 1]].argsort()[::-1]]
+                        matches = matches[np.unique(matches[:, 1], return_index=True)[1]]
+                        matches = matches[np.unique(matches[:, 0], return_index=True)[1]]
+                    correct[matches[:, 1].astype(int), i] = True
+        return torch.tensor(correct, dtype=torch.bool, device=pred_classes.device)
 
     def postprocess(self, preds):
-        """Extract polygon predictions from model output (no NMS).
-
-        Handles two output formats:
-          - Detect head: [B, max_det, raycast_dim+2] where col raycast_dim=max_conf, raycast_dim+1=cls
-          - RTDETRDecoder: [B, num_queries, raycast_dim+nc] where cols raycast_dim: are per-class scores
-
-        Returns:
-            list[dict] with keys 'bboxes' [N,raycast_dim], 'conf' [N], 'cls' [N].
-        """
+        """Decode raw query outputs into per-image polygon predictions (no NMS)."""
         pred_tensor = preds[0] if isinstance(preds, (list, tuple)) else preds
         all_scores = pred_tensor[..., self.raycast_dim :]
         no_obj = all_scores[..., -1]
@@ -235,28 +230,17 @@ class RayCastValidator(DetectionValidator):
         return outputs
 
     def _prepare_batch(self, si, batch):
-        """Extract per-image GT polygons and denormalise to pixel space.
-
-        Args:
-            si: Image index within batch.
-            batch: Collated batch dict with 'batch_idx', 'cls', 'bboxes' keys.
-
-        Returns:
-            dict with 'cls', 'bboxes' [N_gt, 34] in letterboxed pixel space.
-        """
+        """Extract per-image GT polygons and denormalize to pixel space."""
         idx = batch['batch_idx'] == si
         cls = batch['cls'][idx].flatten()
-        poly = batch['bboxes'][idx]  # [N_gt, 34] normalised
+        poly = batch['bboxes'][idx]
         imgsz = batch['img'].shape[2:]
-
         if cls.numel():
-            # Denormalise: multiply by letterboxed size (crop_size)
-            crop_size = imgsz[0]  # square image
+            crop_size = imgsz[0]
             poly = poly.clone()
-            poly[:, 0] *= crop_size  # cx
-            poly[:, 1] *= crop_size  # cy
-            poly[:, 2:] *= crop_size  # rays
-
+            poly[:, 0] *= crop_size
+            poly[:, 1] *= crop_size
+            poly[:, 2:] *= crop_size
         return {
             'cls': cls,
             'bboxes': poly,
@@ -267,50 +251,30 @@ class RayCastValidator(DetectionValidator):
         }
 
     def _prepare_pred(self, pred):
-        """Prepare polygon predictions (passthrough, single_cls handling)."""
-        if self.args.single_cls:
+        """Apply single-class compatibility."""
+        if getattr(self.args, 'single_cls', False):
             pred['cls'] *= 0
         return pred
 
     def _process_batch(self, preds, batch):
-        """Compute GPU Polar IoU true-positive matrix and return IoU matrix.
-
-        Uses the same polar IoU as training loss (consistent metric) computed
-        entirely on GPU. Only the final TP matrix transfers to CPU.
-
-        Args:
-            preds: dict with 'bboxes' [N_pred, 34], 'conf', 'cls'.
-            batch: dict with 'bboxes' [N_gt, 34], 'cls' from _prepare_batch.
-
-        Returns:
-            dict with 'tp_shapely' array and 'iou_matrix' [N_pred, N_gt].
-        """
+        """Compute GPU polar IoU matrix and TP matrix."""
         n_pred = preds['cls'].shape[0]
         n_gt = batch['cls'].shape[0]
-
         if n_gt == 0 or n_pred == 0:
             return {
                 'tp_shapely': np.zeros((n_pred, self.niou), dtype=bool),
                 'iou_matrix': np.zeros((n_pred, n_gt), dtype=np.float32),
             }
-
-        # Extract rays from polygon tensors (keep on GPU)
-        pred_rays = preds['bboxes'][:, 2:]  # [N_pred, n_rays]
-        gt_rays = batch['bboxes'][:, 2:]  # [N_gt, n_rays]
-
-        # Expand to pairwise shape for polar IoU on GPU
+        pred_rays = preds['bboxes'][:, 2:]
+        gt_rays = batch['bboxes'][:, 2:]
         pred_exp = pred_rays[:, None, :].expand(n_pred, n_gt, self.n_rays)
         gt_exp = gt_rays[None, :, :].expand(n_pred, n_gt, self.n_rays)
-        iou_matrix = polar_iou_pairwise_flat_torch(pred_exp, gt_exp)  # [N_pred, N_gt]
-
-        # Polar IoU true-positive matching (same metric as training loss)
-        # match_predictions expects iou shape [N_gt, N_pred] (parent convention)
+        iou_matrix = polar_iou_pairwise_flat_torch(pred_exp, gt_exp)
         tp_shapely = self.match_predictions(preds['cls'], batch['cls'], iou_matrix.T).cpu().numpy()
-
         return {'tp_shapely': tp_shapely, 'iou_matrix': iou_matrix.cpu().numpy()}
 
     def _update_metric_track(self, metrics, predn, pbatch):
-        """Update one raw or NMS metric track for a single image."""
+        """Update one metric track for a single image."""
         cls = pbatch['cls'].cpu().numpy()
         no_pred = predn['cls'].shape[0] == 0
         batch_result = self._process_batch(predn, pbatch)
@@ -327,10 +291,7 @@ class RayCastValidator(DetectionValidator):
         metrics.update_bpq(bpq, bsq, bdq)
 
     def update_metrics(self, preds, batch):
-        """Update metrics with polygon predictions and ground truth.
-
-        Overridden to pass tp_shapely, compute bPQ from polar IoU matrix, and skip confusion matrix.
-        """
+        """Update metrics from decoded predictions and GT batch."""
         for si, pred in enumerate(preds):
             self.seen += 1
             pbatch = self._prepare_batch(si, batch)
@@ -339,13 +300,40 @@ class RayCastValidator(DetectionValidator):
 
     def get_stats(self):
         """Compute and return validation metrics."""
-        self.metrics.process(save_dir=self.save_dir, plot=self.args.plots, on_plot=self.on_plot)
+        self.metrics.process(save_dir=self.save_dir, plot=False, on_plot=self.on_plot)
         results = self.metrics.results_dict
         self.metrics.clear_stats()
         return results
 
-    def plot_predictions(self, batch, preds, ni):
-        """Skip standard bbox prediction plotting — incompatible with 34-dim polygon data."""
-
-    def plot_val_samples(self, batch, ni):
-        """Skip standard bbox val sample plotting — incompatible with 34-dim polygon data."""
+    def __call__(self, trainer=None, model=None):
+        """Run validation over the dataloader and return metric dict."""
+        if trainer is not None:
+            self.training = True
+            self.device = trainer.device
+            model = trainer.ema.ema if getattr(trainer, 'ema', None) is not None else trainer.model
+            dataloader = trainer.val_loader
+            loss_names = getattr(trainer, 'loss_names', ())
+        else:
+            self.training = False
+            model = model or getattr(self, 'model', None)
+            dataloader = self.dataloader
+            loss_names = ()
+        model.eval()
+        self.init_metrics(model)
+        val_loss = None
+        with torch.no_grad():
+            for batch in dataloader:
+                batch = self.preprocess(batch)
+                preds = model(batch['img'])
+                if loss_names:
+                    _, items = model.loss(batch, preds)
+                    val_loss = items.detach() if val_loss is None else val_loss + items.detach()
+                decoded = self.postprocess(preds)
+                self.update_metrics(decoded, batch)
+        results = self.get_stats()
+        if val_loss is not None:
+            n = max(len(dataloader), 1)
+            avg = (val_loss / n).cpu().tolist()
+            for name, value in zip(loss_names, avg):
+                results[f'val/{name}'] = float(value)
+        return {k: round(float(v), 5) for k, v in results.items()}

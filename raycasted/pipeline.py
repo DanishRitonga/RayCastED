@@ -190,7 +190,7 @@ class RayCastPipeline:
             **self.training_overrides,
         }
 
-        # Apply training config to Ultralytics overrides
+        # Apply training config to trainer overrides
         if self.training_config is not None and self.training_config.get('cos_lr', True):
             overrides['cos_lr'] = True
         if self.training_config is not None and 'patience' in self.training_config:
@@ -234,8 +234,8 @@ class RayCastPipeline:
                 )
 
         yaml_data = {
-            # Relative to the yaml itself (ultralytics resolves `train`/`val`
-            # against the data.yaml directory) so the tree stays portable.
+            # Relative to the yaml itself so the tree stays portable; the
+            # standalone trainer resolves `train`/`val` against data.yaml.
             'train': 'train',
             'val': 'val',
             'nc': nc,

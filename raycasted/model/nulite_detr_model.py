@@ -11,8 +11,8 @@ its prediction head.
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from ultralytics.nn.tasks import DetectionModel
 
+from raycasted.model.base import BaseDetector
 from raycasted.model.blocks.nulite import NuLiteSegOracle
 from raycasted.model.blocks.nulite_detr import NuLiteDETRDecoder
 from raycasted.model.nulite_detr_loss import NuLiteDETRLoss
@@ -37,7 +37,7 @@ class FusionAdapter(nn.Module):
         return self.up(self.pw(F.gelu(self.bn(self.dw(x)))))
 
 
-class NuLiteRayCastDETRModel(DetectionModel):
+class NuLiteRayCastDETRModel(BaseDetector):
     """Single-head DETR detector on a frozen NuLite segmentation prior."""
 
     def __init__(
@@ -70,7 +70,7 @@ class NuLiteRayCastDETRModel(DetectionModel):
         viable_owner_margin: float = 1.0,
         verbose: bool = True,
     ):
-        super(DetectionModel, self).__init__()
+        super().__init__(nc=nc)
         self.nc = nc
         self.n_rays = n_rays
         self.no_object = True
@@ -90,9 +90,7 @@ class NuLiteRayCastDETRModel(DetectionModel):
         self.viable_owner_margin = float(viable_owner_margin)
         if self.viable_owner_fg_weight < 0 or not 0 < self.viable_owner_iou < 1 or self.viable_owner_margin < 0:
             raise ValueError('viable owner loss requires nonnegative weight/margin and IoU in (0, 1)')
-        self.names = {i: str(i) for i in range(nc)}
         self.yaml = {'nc': nc, 'n_rays': n_rays, 'architecture': 'nulite_detr', 'variant': variant}
-
         self.seg_encoder = NuLiteSegOracle(variant=variant, separable_decoder=True)
         self.encoder_decoder = None
         self.decoder0 = None

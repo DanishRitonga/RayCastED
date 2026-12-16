@@ -1,0 +1,21 @@
+Vendored source notice
+======================
+
+The files in this directory contain code adapted from Ultralytics
+(https://github.com/ultralytics/ultralytics), licensed under
+GNU Affero General Public License v3.0 (AGPL-3.0).
+
+Source version: ultralytics 8.3.x installed at the time of port
+(see project dependency history in pyproject.toml).
+
+Files:
+- transformer.py: minimal closure of nn/modules/transformer.py and
+  nn/modules/utils.py (MLP, MSDeformAttn, DeformableTransformerDecoderLayer,
+  DeformableTransformerDecoder, multi_scale_deformable_attn_pytorch,
+  inverse_sigmoid, _get_clones).
+- decoder.py: minimal closure of nn/modules/head.py RTDETRDecoder plus local
+  initialization helpers.
+
+Modifications: removed unrelated modules and unused forward/denoising code;
+kept module hierarchy and parameter names identical for checkpoint
+compatibility.

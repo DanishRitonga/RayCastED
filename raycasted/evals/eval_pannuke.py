@@ -435,7 +435,9 @@ def _diagnose_recall(results, num_classes):
 
 def load_model(weights_path: str, device: torch.device):
     """Load a trained model checkpoint."""
-    ckpt = torch.load(weights_path, map_location=device, weights_only=False)
+    from raycasted.training.checkpoint import load_checkpoint
+
+    ckpt = load_checkpoint(weights_path, map_location=device)
     model = ckpt.get('model') or ckpt.get('ema') if isinstance(ckpt, dict) else ckpt
     model = model.float().to(device)
     model.eval()
