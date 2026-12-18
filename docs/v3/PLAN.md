@@ -7,15 +7,15 @@ Status: planned. Date: 2026-12-18. No run in this plan has started.
 This plan answers one question. Can FastViT-T12 replace the DPA-P2PNet backbone
 for point detection on PanNuke?
 
-The v3 design builds its point stage on FastViT features (`DESIGN.md`, Section
-4.1). No measurement supports that choice. This plan measures it before any v3
-change.
+The v3 design builds its point stage on FastViT features (`DESIGN.md`, Section 4.1). No measurement supports that choice. This plan measures it before any v3 change.
+
+This plan does not test the one-to-many training head. That head is the next step after run B.
 
 ## 2. Runs
 
 | Run | Role | Backbone | Parameter estimate |
 |---|---|---|---|
-| A | Control. Reproduce DPA-P2PNet. | ConvNeXt-S | about 54 M |
+| A | Control. Reproduce the released PromptNucSeg prompter. | ConvNeXt-S | about 54 M |
 | B | Test. Change only the backbone. | FastViT-T12 | about 10 M |
 
 The parameter values are estimates from the layer sizes. Record the measured
@@ -91,11 +91,14 @@ Data:
 |---|---|---|
 | Backbone | ConvNeXt-S with ImageNet weights | FastViT-T12 with ImageNet weights (`fastvit_t12.apple_in1k`) |
 | FPN input channels | 96, 192, 384, 768 | 64, 128, 256, 512 |
-| timm source | timm 0.6.13 bundled with the repository | An installed timm 1.0.x package |
+| timm version | One version, prefer 1.0.28 | Same as run A |
 
-The bundled timm has no FastViT model. Run B must load FastViT-T12 from an
-installed timm package. This repository environment has timm 1.0.28. Keep all
-other values equal to `pannuke123.py`.
+Use one timm version for both runs. Prefer timm 1.0.28 because it has both
+backbones. If the released code cannot run on 1.0.28, use the newest version
+that runs the released code and also has FastViT-T12, for both runs. Do not
+import a bundled or vendored timm. Patch the clone if the released code pins
+timm 0.6.13. Confirm that `convnext_small` and `fastvit_t12` both load from the
+chosen version before run A. Keep all other values equal to `pannuke123.py`.
 
 ## 6. Evaluation
 
@@ -134,8 +137,11 @@ Report this table for each run.
 ### 6.4 Weights and fold
 
 - Evaluate on fold 3.
-- Primary weights: `best.pth`. The released code selects it by the highest
-  multiclass F1 on fold 2.
+- Primary weights: `best.pth`. Select it by the arithmetic mean of binary F1
+  and multiclass F1 on fold 2: `(bF1 + mF1) / 2`.
+- Compute both values under argmax-only inference. Do not use the NMS protocol
+  for selection.
+- The two terms have equal weight. Binary F1 is usually the larger value.
 - Secondary weights: the EMA weights of the last epoch in `latest.pth`.
 
 ## 7. Reference values
@@ -146,7 +152,9 @@ Report this table for each run.
 | v2 control `train52_fastvit-t12` | 0.8270 | 0.7724 | 0.7987 | Fold 3. Polygon-based, with a different matching rule. |
 | Released `pannuke123` prompter checkpoint | measure | measure | measure | Trained with the auxiliary mask branch. Step 4 in Section 8. |
 
-The paper also reports classification P 0.70, R 0.72 and F1 0.71.
+The paper also reports classification P, R and F1 for each class. The
+Neoplastic class has P 0.70, R 0.72 and F1 0.71. The paper does not report one
+aggregate classification value.
 Do not compare rows that use different protocols.
 
 ## 8. Steps
@@ -169,7 +177,7 @@ Do not compare rows that use different protocols.
    ```
 
    Apply the fix for defect 1 in Section 9. Apply the mask branch switch from
-   Section 12 before the start.
+   Section 13 before the start.
 6. Reproduction check. Compare run A with the released checkpoint (Section
    10.1).
 7. Run B. Apply the changes in Section 5. Train with the same command and the
@@ -192,6 +200,7 @@ Do not compare rows that use different protocols.
 | 6 | Environment | The environment of this repository has no mmcv, no mmdet and no pytorch-toolbelt. | Use the separate environment from step 1. |
 | 7 | Seeds | Each run uses one seed. The seed noise of this model is unknown. | Apply the rule in Section 10.2. |
 | 8 | Unconstrained points | DPA-P2PNet does not confine its points to cells. Duplicate points are possible without NMS. | Report the duplicate rate. Do not add a rule in this plan. |
+| 9 | timm version | A bundled or pinned timm 0.6.13 can shadow the installed package. FastViT-T12 needs a newer timm. | Use one timm version for both runs. Patch the clone if the released code pins 0.6.13. |
 
 ## 10. Decision rules
 
@@ -226,12 +235,33 @@ The thresholds are a pre-registered choice, not a measured noise level.
   cited.
 - Polygon metrics such as bPQ and mPQ. These runs output points and classes
   only.
-- The v3 changes: binary objectness, cell confinement, pass 2 and the
-  one-to-many training head.
+- The v3 changes: binary objectness, cell confinement and pass 2. These are deferred until the point stage is validated.
+- The one-to-many training head. It follows run B. See Section 12.
 - ResNet-50, the default trunk of the paper. Add it as an extra run only if a
   paper-exact control is required.
 
-## 12. Work to write before training
+## 12. One-to-many training head (after run B)
+
+Run A and run B use the one-to-one head only. After run B confirms the backbone,
+add a one-to-many auxiliary assignment to the point head during training.
+Inference stays one-to-one.
+
+Purpose: raise detection recall. One positive anchor per GT is a sparse training
+signal. A one-to-many assignment gives each GT several positive anchors during
+training. The objectness head then sees more positive examples.
+
+Constraints:
+- The inference contract does not change. A point is retained only when the raw
+  argmax selects a nucleus class. There is no NMS.
+- The duplicate rate is the primary guard. More positive anchors can raise the
+  count of duplicate points.
+- Evaluate the one-to-many head against the run B checkpoint on fold 3. Use the
+  argmax-only readout of Section 6.3.
+- Pre-register the same pass, unclear and fail bands as Section 10.2.
+
+This step has its own plan. Do not mix it with the backbone test.
+
+## 13. Work to write before training
 
 | Item | Proposed path | Status |
 |---|---|---|
@@ -239,3 +269,4 @@ The thresholds are a pre-registered choice, not a measured noise level.
 | Raw output dump and point evaluation | `raycasted/evals/eval_points.py` | not written |
 | Run B config and backbone loader | `prompter/config/pannuke123_fastvit.py` in the clone | not written |
 | Mask branch switch in the released code | `prompter/models/dpa_p2pnet.py`, `prompter/criterion.py` and `prompter/utils.py` in the clone | not written |
+| Checkpoint selection by `(bF1 + mF1) / 2` under argmax-only | `prompter/main.py` in the clone | not written |
