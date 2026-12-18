@@ -25,9 +25,11 @@ from raycasted.data.etl.loader.raycast_dataset import RayCastTileDataset
 from raycasted.data.etl.utils import constants as _const
 from raycasted.model.nulite_detr_model import NuLiteRayCastDETRModel
 from raycasted.model.oracle_provenance import ALLOW_LEAK_KEY, check_oracle_fold_binding
+from raycasted.model.p2pnet_model import build_p2pnet
 from raycasted.model.val import RayCastValidator
 from raycasted.training.checkpoint import load_checkpoint
 from raycasted.training.musgd import MuSGD
+from raycasted.training.point_validator import PointValidator
 from raycasted.training.terminal import FITNESS_METRIC_KEYS, TerminalDisplay
 
 logger = logging.getLogger('raycasted.train')
@@ -106,7 +108,7 @@ class ModelEMA:
         """Create an EMA copy of the model."""
         self.ema = copy.deepcopy(model).eval()
         self.updates = updates
-        self.decay = lambda x: decay * (1 - math.exp(-x / tau))
+        self.decay = (lambda x: decay) if tau <= 0 else (lambda x: decay * (1 - math.exp(-x / tau)))
         for p in self.ema.parameters():
             p.requires_grad_(False)
         self.enabled = True
@@ -208,6 +210,11 @@ class RayCastTrainer:
             task='detect',
             split='val',
         )
+        for key in ('epochs', 'batch', 'imgsz', 'workers', 'device', 'optimizer', 'lr0',
+                    'decay', 'nbs', 'momentum', 'warmup_epochs', 'cos_lr', 'patience',
+                    'seed', 'amp'):
+            if key in self.training_config:
+                defaults[key] = self.training_config[key]
         defaults.update(overrides)
         self.args = SimpleNamespace(**defaults)
         self.args.epochs = int(self.args.epochs)
@@ -253,10 +260,9 @@ class RayCastTrainer:
         self._train_loss_sum = 0.0
         self._train_batches = 0
         self.train_loss = 0.0
-        self.fitness_weights = dict(
-            self.training_config.get('fitness_weights')
-            or {'mAP50': 0.3, 'bPQ': 0.7}
-        )
+        arch = self.training_config.get('architecture', 'nulite_detr')
+        default_fitness = {'detF1': 0.5, 'clsF1': 0.5} if arch == 'p2pnet' else {'mAP50': 0.3, 'bPQ': 0.7}
+        self.fitness_weights = dict(self.training_config.get('fitness_weights') or default_fitness)
         unknown_weights = [k for k in self.fitness_weights if k not in FITNESS_METRIC_KEYS]
         if unknown_weights:
             raise ValueError(f"Unknown fitness metric(s): {', '.join(unknown_weights)}")
@@ -270,6 +276,8 @@ class RayCastTrainer:
 
     def _make_loss_names(self):
         """Build loss column names matching model.loss item ordering."""
+        if self.training_config.get('architecture') == 'p2pnet':
+            return ('cls_loss', 'reg_loss')
         names = ('cls_loss', 'xy_loss', 'l1_loss', 'piou_loss', 'smooth_loss')
         if float(self.training_config.get('detr_seg_fg_margin_weight', 0.0)) > 0:
             names += ('seg_fg_margin_loss',)
@@ -351,13 +359,24 @@ class RayCastTrainer:
     def get_model(self, cfg=None, weights=None, verbose: bool = True):
         """Create the NuLite-DETR model from the training recipe."""
         tcfg = self.training_config
-        if tcfg.get('architecture') != 'nulite_detr':
-            raise ValueError(
-                f"Unsupported architecture {tcfg.get('architecture')!r}; only 'nulite_detr' is supported."
-            )
+        arch = tcfg.get('architecture')
         nc = self.data.get('nc') if self.data else None
         _const.configure_rays(int(tcfg.get('n_rays', 64)))
+        if arch == 'p2pnet':
+            return self._get_p2pnet_model(nc=nc, weights=weights)
+        if arch != 'nulite_detr':
+            raise ValueError(
+                f"Unsupported architecture {arch!r}; use 'nulite_detr' or 'p2pnet'."
+            )
         return self._get_nulite_detr_model(nc=nc, weights=weights, verbose=verbose)
+
+    def _get_p2pnet_model(self, nc=None, weights=None):
+        """Build the DPA-P2PNet point model."""
+        model = build_p2pnet(self.training_config, nc=nc if nc is not None else 5,
+                             imgsz=int(self.args.imgsz))
+        if isinstance(weights, torch.nn.Module):
+            model.load_state_dict(weights.state_dict())
+        return model
 
     def _get_nulite_detr_model(self, nc=None, weights=None, verbose: bool = True):
         """Build the NuLite-DETR model and load optional weights/oracle."""
@@ -407,6 +426,18 @@ class RayCastTrainer:
 
     def set_model_attributes(self):
         """Attach dataset metadata and training args to model."""
+        if self.training_config.get('architecture') == 'p2pnet':
+            self.model.nc = self.data.get('nc', getattr(self.model, 'nc', 5))
+            self.model.names = self.data.get('names', getattr(self.model, 'names', {}))
+            self.model.args = self.args
+            self.model.training_args = {
+                'crop_size': self.args.imgsz,
+                'imgsz': self.args.imgsz,
+                'nc': self.model.nc,
+                'n_rays': _const.N_RAYS,
+                'strides': [4, 8, 16],
+            }
+            return
         head = self.model.model[-1]
         self.model.nc = self.data.get('nc', getattr(self.model, 'nc', head.nc))
         assert head.nc == self.model.nc, (
@@ -442,8 +473,8 @@ class RayCastTrainer:
                 'translate_range',
             )
             augment_config = {k: v for k, v in self.training_config.items() if k in allowed}
-        num_classes = None
-        if self.model is not None and hasattr(self.model, 'model') and len(self.model.model):
+        num_classes = getattr(self.model, 'nc', None) if self.model is not None else None
+        if num_classes is None and self.model is not None and hasattr(self.model, 'model') and len(self.model.model):
             head = self.model.model[-1]
             if hasattr(head, 'nc'):
                 num_classes = head.nc
@@ -562,10 +593,11 @@ class RayCastTrainer:
         if seg is not None and any(p.requires_grad for p in seg.parameters()):
             seg.requires_grad_(False)
         warmup = int(self.training_config.get('detr_frozen_thaw_warmup_epochs', 0) or 0)
-        if warmup > 0:
-            self._frozen_thaw_pending = warmup
-        else:
-            model.thaw_oracle_encoder()
+        if hasattr(model, 'thaw_oracle_encoder'):
+            if warmup > 0:
+                self._frozen_thaw_pending = warmup
+            else:
+                model.thaw_oracle_encoder()
         logger.info(
             '%s(lr=%s, momentum=%s) groups: %s weight(0), %s weight(%s), %s bias(0)',
             type(optimizer).__name__, lr, momentum, num_params[1], num_params[0], decay, num_params[2],
@@ -573,7 +605,15 @@ class RayCastTrainer:
         return optimizer
 
     def _setup_scheduler(self):
-        """Create a linear-warmup cosine/linear LambdaLR over the full epochs horizon."""
+        """Create the LR schedule for the configured architecture."""
+        if self.training_config.get('architecture') == 'p2pnet':
+            milestones = list(self.training_config.get('p2pnet_milestones', [100]))
+            gamma = float(self.training_config.get('p2pnet_gamma', 0.1))
+            self.scheduler = optim.lr_scheduler.MultiStepLR(
+                self.optimizer, milestones=milestones, gamma=gamma
+            )
+            self.lf = lambda x: 1.0
+            return
         lrf = float(self.args.lrf)
         if self.args.cos_lr:
             self.lf = lambda x: max((1 - math.cos(x * math.pi / self.epochs)) / 2, 0) * (lrf - 1) + 1
@@ -582,7 +622,9 @@ class RayCastTrainer:
         self.scheduler = optim.lr_scheduler.LambdaLR(self.optimizer, lr_lambda=self.lf)
 
     def get_validator(self):
-        """Build standalone RayCastValidator using inference_conf."""
+        """Build the validator for the configured architecture."""
+        if self.training_config.get('architecture') == 'p2pnet':
+            return PointValidator(self.val_loader, save_dir=self.save_dir, args=self.args)
         args_copy = copy.copy(self.args)
         if 'inference_conf' in self.training_config:
             args_copy.conf = self.training_config['inference_conf']
@@ -636,7 +678,12 @@ class RayCastTrainer:
             iterations=iterations,
         )
         self._setup_scheduler()
-        self.ema = ModelEMA(self.model)
+        arch = self.training_config.get('architecture', 'nulite_detr')
+        ema_decay = float(self.training_config.get(
+            'p2pnet_ema_decay', self.training_config.get('ema_decay', 0.9999)
+        ))
+        ema_tau = 0.0 if arch == 'p2pnet' else float(self.training_config.get('ema_tau', 2000.0))
+        self.ema = ModelEMA(self.model, decay=ema_decay, tau=ema_tau)
         self.validator = self.get_validator()
         self.amp = bool(self.args.amp) and self.device.type == 'cuda'
         self.scaler = torch.amp.GradScaler('cuda', enabled=self.amp)
@@ -668,6 +715,8 @@ class RayCastTrainer:
 
     def _staged_frozen_thaw(self):
         """Thaw oracle U-Net after the configured warmup epochs."""
+        if not hasattr(self.model, 'thaw_oracle_encoder'):
+            return
         warmup = self._frozen_thaw_pending
         if not warmup or self.epoch < warmup:
             return
@@ -792,7 +841,7 @@ class RayCastTrainer:
             'training_config': self.training_config,
             'train_metrics': {**self.metrics, 'fitness': self.fitness} if isinstance(self.metrics, dict) else {},
             'date': datetime.now().isoformat(),
-            'version': 'nulite-detr',
+            'version': self.training_config.get('architecture', 'nulite-detr'),
         }
         last = self.wdir / 'last.pt'
         torch.save(payload, last)
@@ -811,8 +860,9 @@ class RayCastTrainer:
         """Run the training loop."""
         self._setup_train()
         params = sum(p.numel() for p in self.model.parameters())
+        arch = self.training_config.get('architecture', 'nulite_detr')
         print(
-            f'NuLite-DETR | {self.device} | {params / 1e6:.2f}M params | '
+            f'{arch} | {self.device} | {params / 1e6:.2f}M params | '
             f'train {len(self.train_loader.dataset)} | val {len(self.val_loader.dataset)} | '
             f'epochs {self.start_epoch + 1}-{self.epochs}',
             flush=True,
