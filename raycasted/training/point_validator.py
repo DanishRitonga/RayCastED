@@ -105,10 +105,18 @@ class PointValidator:
         return {
             'metrics/detF1': det_f1,
             'metrics/clsF1': cls_f1,
+            'metrics/detPrecision': det_p,
+            'metrics/detRecall': det_r,
+            'metrics/clsPrecision': cls_p,
+            'metrics/clsRecall': cls_r,
             'metrics/precision': det_p,
             'metrics/recall': det_r,
             'metrics/duplicate': dup,
             'metrics/detF1_nms': nms_f1,
             'metrics/clsF1_nms': nms_cf1,
+            'metrics/detPrecision_nms': nms_p,
+            'metrics/detRecall_nms': nms_r,
+            'metrics/clsPrecision_nms': nms_cp,
+            'metrics/clsRecall_nms': nms_cr,
             'metrics/duplicate_nms': nms_dup,
         }
