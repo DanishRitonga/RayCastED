@@ -53,6 +53,7 @@ class RayCastPipeline:
         training_overrides: dict | None = None,
         ingest_workers: int | None = None,
         end_epoch: int | None = None,
+        train_config: str | None = None,
     ):
         self.config = ETLConfig(config_path)
         self.output_dir = Path(output_dir)
@@ -75,11 +76,16 @@ class RayCastPipeline:
         if 'project' not in self.training_overrides:
             self.training_overrides['project'] = str(self.output_dir.resolve())
 
-        # Resolve training config: None → legacy defaults, dict → TrainingSettings values
-        self.training_config = self.config.training  # dict or None
-        if self.training_config is None:
-            self.training_config = {}
+        # Training config is separate from the ETL config. A --train-config file
+        # may hold the section under a top-level ``training:`` key.
+        if train_config:
+            raw = yaml.safe_load(Path(train_config).read_text()) or {}
+            self.training_config = dict(raw.get('training', raw))
+        else:
+            self.training_config = self.config.training or {}
         self.training_config['n_rays'] = self.config.global_settings.get('n_rays', 64)
+        if self.training_config.get('optimizer'):
+            self.training_overrides.pop('optimizer', None)
 
     def run(self, stage: str = 'all', dataset: str | None = None) -> None:
         """Run pipeline stages up to and including the specified one.
@@ -298,6 +304,8 @@ def main():  # noqa: D103
     parser.add_argument('--lr0', type=float, default=None, help='Initial learning rate')
     parser.add_argument('--project', default=None, help='Project directory for saves')
     parser.add_argument('--name', default=None, help='Experiment name')
+    parser.add_argument('--train-config', default=None,
+                        help='Separate training YAML (top-level training: section).')
     parser.add_argument(
         '--resume',
         default=None,
@@ -354,6 +362,7 @@ def main():  # noqa: D103
         training_overrides=training_overrides,
         ingest_workers=args.ingest_workers,
         end_epoch=args.end,
+        train_config=args.train_config,
     )
     pipeline.run(stage=args.stage, dataset=args.dataset)
 

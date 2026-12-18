@@ -160,7 +160,8 @@ class P2PNetModel(nn.Module):
         weight = torch.ones(self.nc + 1, device=pred_logits.device)
         weight[-1] = self.eos_coef
 
-        cls_total = pred_logits.new_zeros(())
+        cls_logits = []
+        cls_targets = []
         reg_total = pred_coords.new_zeros(())
         num_points = 0
         for image_idx, (gt_points, gt_classes) in enumerate(groups):
@@ -171,9 +172,11 @@ class P2PNetModel(nn.Module):
                 rows, cols = self._match(logits, coords, gt_points, gt_classes)
                 target[rows] = gt_classes[cols]
                 reg_total = reg_total + F.mse_loss(coords[rows], gt_points[cols], reduction='none').sum()
-            cls_total = cls_total + F.cross_entropy(logits, target, weight)
+            cls_logits.append(logits)
+            cls_targets.append(target)
             num_points += len(gt_points)
 
+        cls_total = F.cross_entropy(torch.cat(cls_logits, dim=0), torch.cat(cls_targets, dim=0), weight)
         reg_total = reg_total / (num_points + 1e-7)
         loss_items = torch.stack([self.cls_loss_coef * cls_total, self.reg_loss_coef * reg_total])
         return loss_items.sum(), loss_items
