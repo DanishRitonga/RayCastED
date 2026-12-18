@@ -1,0 +1,295 @@
+diff --git a/prompter/config/pannuke123_fastvit.py b/prompter/config/pannuke123_fastvit.py
+new file mode 100644
+index 0000000..8a5dbc9
+--- /dev/null
++++ b/prompter/config/pannuke123_fastvit.py
+@@ -0,0 +1,70 @@
++prompter = dict(
++    backbone=dict(
++        model_name='fastvit_t12',
++        pretrained=True,
++    ),
++    neck=dict(
++        in_channels=[64, 128, 256, 512],
++        out_channels=256,
++        num_outs=3,
++        add_extra_convs='on_input',
++    ),
++    dropout=0.1,
++    space=8,
++    hidden_dim=256,
++    with_mask=False,
++)
++
++data = dict(
++    name='pannuke123',
++    num_classes=5,
++    batch_size_per_gpu=16,
++    num_workers=8,
++    train=dict(transform=[
++        dict(type='RandomGridShuffle', grid=(4, 4), p=0.5),
++        dict(type='ColorJitter', brightness=0.25, contrast=0.25, saturation=0.1, hue=0.05, p=0.2),
++        dict(type='RandomRotate90', p=0.5),
++        dict(type='Downscale', scale_max=0.5, scale_min=0.5, p=0.15),
++        dict(type='Blur', blur_limit=10, p=0.2),
++        dict(type='GaussNoise', var_limit=50, p=0.25),
++        dict(type='ZoomBlur', p=0.1, max_factor=1.05),
++        dict(type='HorizontalFlip', p=0.5),
++        dict(type='VerticalFlip', p=0.5),
++        dict(type='ShiftScaleRotate', shift_limit=0.3, scale_limit=0.1, rotate_limit=0, border_mode=0, value=0, p=0.5),
++        dict(type='PadIfNeeded', min_height=None, min_width=None, pad_height_divisor=prompter["space"],
++             pad_width_divisor=prompter["space"], position="top_left", p=1),
++        dict(type='Normalize'),
++    ]),
++    val=dict(transform=[
++        dict(type='PadIfNeeded', min_height=None, min_width=None, pad_height_divisor=prompter["space"],
++             pad_width_divisor=prompter["space"], position="top_left", p=1),
++        dict(type='Normalize'),
++    ]),
++    test=dict(transform=[
++        dict(type='PadIfNeeded', min_height=None, min_width=None, pad_height_divisor=prompter["space"],
++             pad_width_divisor=prompter["space"], position="top_left", p=1),
++        dict(type='Normalize'),
++    ]),
++)
++
++optimizer = dict(
++    type='Adam',
++    lr=1e-4,
++    weight_decay=1e-4
++)
++
++scheduler = dict(
++    type='MultiStepLR',
++    milestones=[100],
++    gamma=0.1
++)
++
++criterion = dict(
++    matcher=dict(type='HungarianMatcher', dis_type='l2', set_cost_point=0.1, set_cost_class=1),
++    eos_coef=0.4,
++    reg_loss_coef=5e-3,
++    cls_loss_coef=1.0,
++    mask_loss_coef=1.0
++)
++
++test = dict(nms_thr=12, match_dis=12, filtering=False)
+diff --git a/prompter/criterion.py b/prompter/criterion.py
+index 2fc1492..43eb8e7 100644
+--- a/prompter/criterion.py
++++ b/prompter/criterion.py
+@@ -48,6 +48,8 @@ class Criterion(nn.Module):
+         return loss_dict
+ 
+     def loss_mask(self, outputs, targets, indices, num_points):
++        if 'pred_masks' not in outputs or outputs['pred_masks'] is None:
++            return {}
+         pred_masks = outputs['pred_masks']
+         gt_masks = targets['gt_masks']
+ 
+diff --git a/prompter/dump_points.py b/prompter/dump_points.py
+new file mode 100644
+index 0000000..e3df15a
+--- /dev/null
++++ b/prompter/dump_points.py
+@@ -0,0 +1,66 @@
++"""Dump raw prompter outputs for the v3 backbone test.
++
++One .npz per tile:
++  pred_coords (1024, 2), pred_logits (1024, 6), gt_points (M, 2),
++  gt_classes (M,)
++
++Usage:
++  python dump_points.py --config pannuke123_fastvit.py \
++    --resume checkpoint/pannuke123_fastvit/best.pth \
++    --split test --output ../dumps/pannuke123_fastvit/test
++"""
++
++import argparse
++from pathlib import Path
++
++import numpy as np
++import torch
++from mmengine.config import Config
++from torch.utils.data import DataLoader
++
++from dataset import DataFolder
++from models.dpa_p2pnet import build_model
++
++
++def parse_args():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--config', required=True)
++    parser.add_argument('--resume', required=True)
++    parser.add_argument('--split', default='test', choices=['train', 'val', 'test'])
++    parser.add_argument('--output', required=True)
++    parser.add_argument('--device', default='cuda')
++    return parser.parse_args()
++
++
++def main():
++    args = parse_args()
++    cfg = Config.fromfile(f'config/{args.config}')
++    device = torch.device(args.device)
++
++    model = build_model(cfg).to(device)
++    ckpt = torch.load(args.resume, map_location='cpu')
++    model.load_state_dict(ckpt.get('model_ema', ckpt['model']))
++    model.eval()
++
++    dataset = DataFolder(cfg, args.split)
++    loader = DataLoader(dataset, batch_size=1, shuffle=False,
++                        num_workers=cfg.data.num_workers)
++    output = Path(args.output)
++    output.mkdir(parents=True, exist_ok=True)
++
++    with torch.no_grad():
++        for index, (images, gt_points, labels, _, _) in enumerate(loader):
++            outputs = model(images.to(device))
++            np.savez(
++                output / f'{index:05d}.npz',
++                pred_coords=outputs['pred_coords'][0].cpu().numpy(),
++                pred_logits=outputs['pred_logits'][0].cpu().numpy(),
++                gt_points=gt_points[0].numpy(),
++                gt_classes=labels[0].numpy(),
++            )
++
++    print(f'wrote {len(loader)} tiles to {output}')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/prompter/engine.py b/prompter/engine.py
+index 0c253f4..a9b0a96 100644
+--- a/prompter/engine.py
++++ b/prompter/engine.py
+@@ -89,6 +89,7 @@ def evaluate(
+         device,
+         epoch=0,
+         calc_map=False,
++        nms_thr=None,
+ ):
+     model.eval()
+     class_names = test_loader.dataset.classes
+@@ -124,7 +125,7 @@ def evaluate(
+             images,
+             ori_shape=ori_shape[0].numpy(),
+             filtering=cfg.test.filtering,
+-            nms_thr=cfg.test.nms_thr,
++            nms_thr=cfg.test.nms_thr if nms_thr is None else nms_thr,
+         )
+ 
+         if pd_masks is not None:
+diff --git a/prompter/main.py b/prompter/main.py
+index ac9ba07..b53c3c7 100644
+--- a/prompter/main.py
++++ b/prompter/main.py
+@@ -32,6 +32,7 @@ def parse_args():
+     parser.add_argument('--resume', default='', help='resume from checkpoint')
+     parser.add_argument('--output_dir', default='', help='path where to save, empty for no saving')
+     parser.add_argument("--start-epoch", default=0, type=int, metavar="N", help="start epoch")
++    parser.add_argument("--start-eval", default=0, type=int, help="first epoch to run validation")
+     parser.add_argument("--device", default="cuda", help="device to use for training / testing")
+     parser.add_argument("--print-freq", default=5, type=int, help="print frequency")
+     parser.add_argument("--use-wandb", action='store_true', help='use wandb for logging')
+@@ -214,15 +215,18 @@ def main():
+                     val_dataloader,
+                     device,
+                     epoch,
++                    nms_thr=0,
+                 )
+ 
+                 log_info.update(dict(zip(["Det Pre", "Det Rec", "Det F1"], metrics['Det'])))
+                 log_info.update(dict(zip(["Cls Pre", "Cls Rec", "Cls F1"], metrics['Cls'])))
+                 log_info.update(dict(IoU=metrics['IoU']))
+ 
++                det_f1 = metrics['Det'][-1]
+                 cls_f1 = metrics['Cls'][-1]
+-                if max_cls_f1 < cls_f1:
+-                    max_cls_f1 = cls_f1
++                score = (det_f1 + cls_f1) / 2.0
++                if max_cls_f1 < score:
++                    max_cls_f1 = score
+ 
+                     checkpoint = {
+                         "model": model_without_ddp.state_dict() if not model_ema else model_ema.module.state_dict(),
+diff --git a/prompter/models/dpa_p2pnet.py b/prompter/models/dpa_p2pnet.py
+index 903681c..9091138 100644
+--- a/prompter/models/dpa_p2pnet.py
++++ b/prompter/models/dpa_p2pnet.py
+@@ -16,8 +16,11 @@ class Backbone(nn.Module):
+     ):
+         super(Backbone, self).__init__()
+ 
++        bb = cfg.prompter.backbone
+         backbone = timm.create_model(
+-            **cfg.prompter.backbone
++            bb.model_name,
++            pretrained=bb.get('pretrained', True),
++            features_only=True,
+         )
+ 
+         self.backbone = backbone
+@@ -109,12 +112,15 @@ class DPAP2PNet(nn.Module):
+ 
+         self.conv = nn.Conv2d(hidden_dim * num_levels, hidden_dim, kernel_size=3, padding=1)
+ 
+-        self.mask_head = nn.Sequential(
+-            nn.Conv2d(hidden_dim, hidden_dim, kernel_size=3, padding=1),
+-            nn.SyncBatchNorm(hidden_dim),
+-            nn.ReLU(inplace=True),
+-            nn.Conv2d(hidden_dim, 1, kernel_size=1, padding=1)
+-        )
++        if with_mask:
++            self.mask_head = nn.Sequential(
++                nn.Conv2d(hidden_dim, hidden_dim, kernel_size=3, padding=1),
++                nn.SyncBatchNorm(hidden_dim),
++                nn.ReLU(inplace=True),
++                nn.Conv2d(hidden_dim, 1, kernel_size=1, padding=1)
++            )
++        else:
++            self.mask_head = None
+ 
+     def forward(self,
+                 images):
+@@ -145,9 +151,10 @@ class DPAP2PNet(nn.Module):
+         output = {
+             'pred_coords': pred_coords.flatten(1, 2),
+             'pred_logits': pred_logits.flatten(1, 2),
+-            'pred_masks': F.interpolate(
+-                self.mask_head(feats1), size=images.shape[2:], mode='bilinear', align_corners=True)
+         }
++        if self.with_mask:
++            output['pred_masks'] = F.interpolate(
++                self.mask_head(feats1), size=images.shape[2:], mode='bilinear', align_corners=True)
+ 
+         return output
+ 
+@@ -161,7 +168,8 @@ def build_model(cfg):
+         num_classes=cfg.data.num_classes,
+         dropout=cfg.prompter.dropout,
+         space=cfg.prompter.space,
+-        hidden_dim=cfg.prompter.hidden_dim
++        hidden_dim=cfg.prompter.hidden_dim,
++        with_mask=cfg.prompter.get('with_mask', False),
+     )
+ 
+     return model
+diff --git a/prompter/utils.py b/prompter/utils.py
+index 2cc03f8..029fa50 100644
+--- a/prompter/utils.py
++++ b/prompter/utils.py
+@@ -406,9 +406,12 @@ def predict(
+     scores = scores[valid_flag].max(1)
+     classes = classes[valid_flag]
+ 
+-    mask = outputs['pred_masks'][0, 0].cpu().numpy() > 0
++    mask = None
++    if 'pred_masks' in outputs and outputs['pred_masks'] is not None:
++        mask = outputs['pred_masks'][0, 0].cpu().numpy() > 0
+ 
+     if filtering:
++        assert mask is not None, 'mask filtering needs the mask branch'
+         valid_flag = mask[points.astype(int)[:, 1], points.astype(int)[:, 0]]
+         points = points[valid_flag]
+         scores = scores[valid_flag]
