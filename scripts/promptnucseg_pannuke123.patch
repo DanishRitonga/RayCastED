@@ -89,23 +89,33 @@ index 2fc1492..43eb8e7 100644
  
 diff --git a/prompter/dump_points.py b/prompter/dump_points.py
 new file mode 100644
-index 0000000..e3df15a
+index 0000000..298ead9
 --- /dev/null
 +++ b/prompter/dump_points.py
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,115 @@
 +"""Dump raw prompter outputs for the v3 backbone test.
 +
 +One .npz per tile:
 +  pred_coords (1024, 2), pred_logits (1024, 6), gt_points (M, 2),
 +  gt_classes (M,)
 +
++The released ``pannuke123`` checkpoint uses bare timm keys
++(``backbone.backbone.stem.0``). This patched model uses ``features_only=True``,
++so its keys are ``backbone.backbone.stem_0``. ``--released`` remaps those keys
++and ``--with-mask`` builds the mask head the released checkpoint contains.
++
 +Usage:
 +  python dump_points.py --config pannuke123_fastvit.py \
 +    --resume checkpoint/pannuke123_fastvit/best.pth \
 +    --split test --output ../dumps/pannuke123_fastvit/test
++
++  python dump_points.py --config pannuke123.py --released --with-mask \
++    --resume checkpoint/pannuke123/best.pth \
++    --split test --output ../dumps/pannuke123_released/test
 +"""
 +
 +import argparse
++import re
 +from pathlib import Path
 +
 +import numpy as np
@@ -117,6 +127,32 @@ index 0000000..e3df15a
 +from models.dpa_p2pnet import build_model
 +
 +
++def remap_features_only_keys(state):
++    """Map bare timm backbone keys to the FeatureListNet layout."""
++    prefix = 'backbone.backbone.'
++    keep = (prefix + 'stem_', prefix + 'stages_')
++    out = {}
++    for key, value in state.items():
++        if key.startswith(prefix):
++            rest = re.sub(r'^(stem|stages)\.', r'\1_', key[len(prefix):], count=1)
++            new_key = prefix + rest
++            if new_key.startswith(keep):
++                out[new_key] = value
++        else:
++            out[key] = value
++    return out
++
++
++def load_state_compat(model, state):
++    """Load strictly, or remap bare timm keys and load again."""
++    try:
++        model.load_state_dict(state)
++        return 'strict'
++    except RuntimeError:
++        model.load_state_dict(remap_features_only_keys(state))
++        return 'remapped'
++
++
 +def parse_args():
 +    parser = argparse.ArgumentParser(description=__doc__)
 +    parser.add_argument('--config', required=True)
@@ -124,17 +160,30 @@ index 0000000..e3df15a
 +    parser.add_argument('--split', default='test', choices=['train', 'val', 'test'])
 +    parser.add_argument('--output', required=True)
 +    parser.add_argument('--device', default='cuda')
++    parser.add_argument('--with-mask', action='store_true',
++                        help='Build the mask head (needed for the released checkpoint).')
++    parser.add_argument('--released', action='store_true',
++                        help='Remap bare timm keys from the released checkpoint.')
 +    return parser.parse_args()
 +
 +
 +def main():
 +    args = parse_args()
 +    cfg = Config.fromfile(f'config/{args.config}')
++    if args.with_mask:
++        cfg.prompter['with_mask'] = True
 +    device = torch.device(args.device)
 +
 +    model = build_model(cfg).to(device)
 +    ckpt = torch.load(args.resume, map_location='cpu')
-+    model.load_state_dict(ckpt.get('model_ema', ckpt['model']))
++    state = ckpt.get('model_ema', ckpt['model'])
++    if args.released:
++        state = remap_features_only_keys(state)
++        model.load_state_dict(state)
++        load_mode = 'released-remap'
++    else:
++        load_mode = load_state_compat(model, state)
++    print(f'loaded {args.resume} ({load_mode})')
 +    model.eval()
 +
 +    dataset = DataFolder(cfg, args.split)
