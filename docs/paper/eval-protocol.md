@@ -15,7 +15,7 @@ This is the **only** evaluation that can be compared with published PanNuke numb
 |---|---|---|
 | `evals/eval_lsp.py` | dense parquet GT, no confidence threshold, per-image PQ, per-tissue macro | **YES** |
 | `evals/eval_pannuke.py` | older global-PQ protocol, `conf=0.20`, polygon GT | no |
-| validator `fitness` (0.3·mAP50 + 0.7·bPQ) | polar same-center IoU proxy at `conf=0.20`, on the **val** fold | no. It is used only for checkpoint selection. |
+| validator `fitness` (default 0.3·mAP50 + 0.7·bPQ; override with `training.fitness_weights`) | polar same-center IoU proxy at `conf=0.20`, on the **val** fold | no. It is used only for checkpoint selection. |
 | `docs/archive/pre-detr-2026/*` (historical) | YOLO26/FCN era, `conf≈0.5`, polygon GT, training-fold contamination | no. Do not cite it. |
 
 Contamination rule: evaluate a model only on a fold that it did **not** use for training or validation. Historical `train18..36` "test" numbers were measured on their training fold. They are therefore invalid for comparison.
@@ -59,8 +59,8 @@ The evaluator writes progress and results to the terminal. Redirect the output t
 ## Checkpoint choice
 
 - Report the **final** checkpoint (`last.pt`).
-- **Caution:** the validator selects `best.pt` by its proxy fitness, not by `eval_lsp`. The proxy uses polar same-center IoU with `conf=0.20` on the val fold. It can mis-rank runs: the measured bias is +0.003 to +0.030, and it has reversed orderings against the real metric. A paired sweep over the 12 CV runs found that `best.pt` is 0.0014 bPQ **worse** than `last.pt` on the held-out fold and better in only 2 of 12 runs. Report `eval_lsp` on `last.pt`, or report both.
-- `raycasted/evals/eval_lsp.py` uses `ckpt['model']` when the checkpoint contains it. It uses `ckpt['ema']` only when `model` is absent. The current checkpoints store `ema = None`, so evaluation uses the stored model weights.
+- **Caution:** the validator selects `best.pt` by its proxy fitness, not by `eval_lsp`. The proxy uses polar same-center IoU with `conf=0.20` on the val fold. The default fitness is `0.3 * mAP50 + 0.7 * bPQ`; change it with `training.fitness_weights`. The proxy can mis-rank runs: the measured bias is +0.003 to +0.030, and it has reversed orderings against the real metric. A paired sweep over the 12 CV runs found that `best.pt` is 0.0014 bPQ **worse** than `last.pt` on the held-out fold and better in only 2 of 12 runs. Report `eval_lsp` on `last.pt`, or report both.
+- `raycasted/evals/eval_lsp.py` uses `ckpt['model']` when the checkpoint contains it. It uses `ckpt['ema']` only when `model` is absent. New checkpoints from the standalone trainer store both `model` and `ema`; older checkpoints may store only `ema`.
 
 ## 3-fold cross-validation
 

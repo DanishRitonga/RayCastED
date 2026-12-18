@@ -56,7 +56,7 @@ Main implementation files:
 
 `last.pt` is deliberate. A paired sweep of all 12 CV checkpoints showed that `best.pt` is **−0.0014 bPQ** on the held-out fold. It is better in 2 of 12 runs. It is also −0.0017 macro mPQ, with 0 of 12 runs better. At this plateau, validator bPQ is noise.
 
-Result parsing: in `eval_lsp` logs, the per-tissue table header is `tissue bDQ bSQ bPQ mPQ F1 P R`. The `Average` line gives macro bPQ and macro mPQ, which are means over tissues. The `Whole-fold totals` block gives bPQ/mPQ plus the separate `mMPQ` value, which is a per-class mean, not the macro mPQ. In `results.csv`, find bPQ by the `metrics/bPQ` header. The column count depends on which loss weights are active: 33 for the full config, 32 for a single-margin arm, and 29 for `nomargin`.
+Result parsing: in `eval_lsp` logs, the per-tissue table header is `tissue bDQ bSQ bPQ mPQ F1 P R`. The `Average` line gives macro bPQ and macro mPQ, which are means over tissues. The `Whole-fold totals` block gives bPQ/mPQ plus the separate `mMPQ` value, which is a per-class mean, not the macro mPQ. In `results.csv`, find bPQ by the `metrics/bPQ` header. The column count depends on which loss weights are active: 39 for the full config, 37 for a single-margin arm, and 35 for `nomargin`. These counts include the explicit `train_loss`, `train_time`, `val_time`, `total_time`, `fitness`, and `best_fitness` columns.
 
 `eval_pannuke.py` and historical output documents use other protocols. They can help you compare an internal training trajectory, but they cannot support claims against LSP-DETR or LKCell. Details and the evaluator correction are in `docs/diag/lsp-evaluator-correction-2026-10-25.md`.
 

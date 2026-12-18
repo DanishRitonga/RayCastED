@@ -72,11 +72,17 @@ class TrainingSettings(BaseModel):
 
     # Training control
     fitness_warmup_epochs: int = 75
+    fitness_weights: dict[str, float] = {'mAP50': 0.3, 'bPQ': 0.7}
     amp: bool = False
     cos_lr: bool = True
     patience: int = 300
     clip_grad: float = 10.0
     inference_conf: float = 0.20
+    terminal: dict = {
+        'metrics': ['train_loss', 'bPQ', 'mAP50', 'best_fit', 'time'],
+        'progress': True,
+        'resume_history': 5,
+    }
 
     # Augmentation (polygon-safe)
     stain_jitter: bool = True

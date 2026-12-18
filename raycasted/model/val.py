@@ -305,7 +305,7 @@ class RayCastValidator:
         self.metrics.clear_stats()
         return results
 
-    def __call__(self, trainer=None, model=None):
+    def __call__(self, trainer=None, model=None, progress=None):
         """Run validation over the dataloader and return metric dict."""
         if trainer is not None:
             self.training = True
@@ -321,8 +321,9 @@ class RayCastValidator:
         model.eval()
         self.init_metrics(model)
         val_loss = None
+        total_batches = len(dataloader)
         with torch.no_grad():
-            for batch in dataloader:
+            for batch_idx, batch in enumerate(dataloader, start=1):
                 batch = self.preprocess(batch)
                 preds = model(batch['img'])
                 if loss_names:
@@ -330,6 +331,8 @@ class RayCastValidator:
                     val_loss = items.detach() if val_loss is None else val_loss + items.detach()
                 decoded = self.postprocess(preds)
                 self.update_metrics(decoded, batch)
+                if progress is not None:
+                    progress(batch_idx, total_batches)
         results = self.get_stats()
         if val_loss is not None:
             n = max(len(dataloader), 1)

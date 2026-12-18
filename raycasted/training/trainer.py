@@ -28,6 +28,7 @@ from raycasted.model.oracle_provenance import ALLOW_LEAK_KEY, check_oracle_fold_
 from raycasted.model.val import RayCastValidator
 from raycasted.training.checkpoint import load_checkpoint
 from raycasted.training.musgd import MuSGD
+from raycasted.training.terminal import FITNESS_METRIC_KEYS, TerminalDisplay
 
 logger = logging.getLogger('raycasted.train')
 
@@ -246,6 +247,21 @@ class RayCastTrainer:
         self._results_header = None
         self._start_time = time.time()
         self._epoch_time = 0.0
+        self._val_time = 0.0
+        self.terminal = None
+        self._new_best = False
+        self._train_loss_sum = 0.0
+        self._train_batches = 0
+        self.train_loss = 0.0
+        self.fitness_weights = dict(
+            self.training_config.get('fitness_weights')
+            or {'mAP50': 0.3, 'bPQ': 0.7}
+        )
+        unknown_weights = [k for k in self.fitness_weights if k not in FITNESS_METRIC_KEYS]
+        if unknown_weights:
+            raise ValueError(f"Unknown fitness metric(s): {', '.join(unknown_weights)}")
+        if not any(float(v) != 0 for v in self.fitness_weights.values()):
+            raise ValueError('fitness_weights must contain at least one non-zero weight')
 
         self.loss_names = self._make_loss_names()
         self.save_dir = self._resolve_save_dir()
@@ -681,18 +697,37 @@ class RayCastTrainer:
         if self.ema:
             self.ema.update(self.model)
 
+    def _validation_progress(self, done: int, total: int):
+        """Forward validation progress to the terminal display."""
+        if self.terminal is not None:
+            self.terminal.update_validation(done, total)
+
+    def _compute_fitness(self, metrics: dict) -> float:
+        """Compute fitness from configured metric weights."""
+        total = 0.0
+        present = False
+        for name, weight in self.fitness_weights.items():
+            key = FITNESS_METRIC_KEYS[name]
+            value = metrics.get(key)
+            if value is not None:
+                total += float(weight) * float(value)
+                present = True
+        return total if present else float('-inf')
+
     def validate(self):
         """Run validation and update best_fitness unless in warmup guard window."""
-        metrics = self.validator(self)
+        metrics = self.validator(self, progress=self._validation_progress)
         if metrics is None:
             return None, None
+        metrics.pop('fitness', None)
+        self._new_best = False
         warmup = float(self.training_config.get('fitness_warmup_epochs', 0) or 0)
         if warmup and self.epoch < warmup:
-            metrics.pop('fitness', None)
             return metrics, float('-inf')
-        fitness = metrics.pop('fitness', float('-inf'))
-        if self.best_fitness is None or self.best_fitness < fitness:
+        fitness = self._compute_fitness(metrics)
+        if math.isfinite(fitness) and (self.best_fitness is None or self.best_fitness < fitness):
             self.best_fitness = fitness
+            self._new_best = True
         return metrics, fitness
 
     def _read_results_csv(self):
@@ -706,9 +741,17 @@ class RayCastTrainer:
     def save_metrics(self, metrics: dict):
         """Append one row to results.csv."""
         path = self.save_dir / 'results.csv'
+        fitness = self.fitness if self.fitness is not None and math.isfinite(float(self.fitness)) else ''
+        best = self.best_fitness if self.best_fitness is not None and math.isfinite(float(self.best_fitness)) else ''
         row = {
             'epoch': self.epoch + 1,
             'time': round(self._epoch_time, 4),
+            'train_time': round(self._epoch_time, 4),
+            'val_time': round(self._val_time, 4),
+            'total_time': round(self._epoch_time + self._val_time, 4),
+            'train_loss': round(float(self.train_loss), 6),
+            'fitness': fitness,
+            'best_fitness': best,
             **self.label_loss_items(self.tloss, prefix='train'),
             **metrics,
             **{f'lr/pg{i}': pg['lr'] for i, pg in enumerate(self.optimizer.param_groups)},
@@ -762,6 +805,19 @@ class RayCastTrainer:
     def train(self):
         """Run the training loop."""
         self._setup_train()
+        params = sum(p.numel() for p in self.model.parameters())
+        print(
+            f'NuLite-DETR | {self.device} | {params / 1e6:.2f}M params | '
+            f'train {len(self.train_loader.dataset)} | val {len(self.val_loader.dataset)} | '
+            f'epochs {self.start_epoch + 1}-{self.epochs}',
+            flush=True,
+        )
+        self.terminal = TerminalDisplay(
+            self.save_dir / 'results.csv',
+            self.training_config,
+            self.epochs,
+            start_epoch=self.start_epoch,
+        )
         nb = max(len(self.train_loader), 1)
         nw = max(round(float(self.args.warmup_epochs) * nb), 100) if float(self.args.warmup_epochs) > 0 else -1
         self.optimizer.zero_grad()
@@ -779,6 +835,9 @@ class RayCastTrainer:
                 self.scheduler.step()
             self.model.train()
             self.tloss = None
+            self._train_loss_sum = 0.0
+            self._train_batches = 0
+            self.terminal.begin_epoch(epoch + 1, self.epochs)
             for i, batch in enumerate(self.train_loader):
                 self._run_callbacks('on_train_batch_start')
                 ni = i + nb * epoch
@@ -806,6 +865,10 @@ class RayCastTrainer:
                 else:
                     loss, self.loss_items = self.model.loss(batch)
                 self.loss = loss.sum()
+                self._train_loss_sum += float(self.loss.detach())
+                self._train_batches += 1
+                self.train_loss = self._train_loss_sum / max(self._train_batches, 1)
+                self.terminal.update_train(epoch + 1, i + 1, nb, self.train_loss, epoch_start)
                 self.tloss = (
                     self.loss_items.detach()
                     if self.tloss is None
@@ -828,8 +891,24 @@ class RayCastTrainer:
                 self.ema.update_attr(self.model, include=['yaml', 'nc', 'args', 'names', 'stride'])
             final_epoch = epoch + 1 >= self.epochs
             requested_stop = self.end_epoch is not None and epoch + 1 >= self.end_epoch
+            self.metrics = {}
+            self.fitness = None
+            self._new_best = False
+            self._val_time = 0.0
             if self.args.val or final_epoch or requested_stop or self.stop:
+                val_start = time.time()
                 self.metrics, self.fitness = self.validate()
+                self._val_time = time.time() - val_start
+            row_values = self.terminal.values_from_metrics(
+                self.metrics,
+                self.train_loss,
+                self._epoch_time,
+                self.best_fitness if self.best_fitness is not None and math.isfinite(float(self.best_fitness)) else '',
+                val_time=self._val_time,
+                total_time=self._epoch_time + self._val_time,
+                lr=self.optimizer.param_groups[0]['lr'],
+            )
+            self.terminal.complete_epoch(epoch + 1, row_values, star=self._new_best)
             self.save_metrics(self.metrics)
             self.stop |= self.stopper(epoch + 1, self.fitness) or final_epoch or requested_stop
             if self.args.save or final_epoch:
@@ -843,6 +922,7 @@ class RayCastTrainer:
             if self.stop:
                 break
             epoch += 1
+        self.terminal.close()
         logger.info('Training complete after %d epochs in %.2fs', self.epoch + 1, time.time() - self._start_time)
         return self
 
