@@ -4,6 +4,7 @@
 # Usage:
 #   scripts/train_p2pnet_backbone.sh convnext   # run A, control
 #   scripts/train_p2pnet_backbone.sh fastvit    # run B, treatment
+#   scripts/train_p2pnet_backbone.sh tinyvit    # Small alternative
 #
 # The ETL tiles are reused from output/v3/transformed. Both arms use the same
 # recipe; the configs differ only in backbone and FPN input channels.
@@ -23,8 +24,12 @@ case "$VARIANT" in
     TRAIN_CONFIG=main/pannuke-p2pnet-fastvit.yaml
     NAME=p2pnet-fastvit
     ;;
+  tinyvit)
+    TRAIN_CONFIG=main/pannuke-p2pnet-tinyvit.yaml
+    NAME=p2pnet-tinyvit
+    ;;
   *)
-    echo "unknown variant: $VARIANT (use convnext or fastvit)" >&2
+    echo "unknown variant: $VARIANT (use convnext, fastvit or tinyvit)" >&2
     exit 1
     ;;
 esac
