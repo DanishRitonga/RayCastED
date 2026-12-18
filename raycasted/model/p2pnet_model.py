@@ -31,6 +31,20 @@ def _mlp(inp: int, hidden: int, num_layers: int, out: int, drop: float = 0.1) ->
     return nn.Sequential(*layers)
 
 
+def hungarian_point_match(pred_logits, pred_coords, gt_points, gt_classes, point_cost=0.1):
+    """Return matched prediction and GT indices under the point matching cost."""
+    if len(gt_points) == 0:
+        empty = torch.empty(0, dtype=torch.long, device=pred_logits.device)
+        return empty, empty
+    probs = pred_logits.softmax(-1)
+    cost_class = -probs[:, gt_classes]
+    cost_point = torch.cdist(pred_coords, gt_points)
+    cost = (cost_class + point_cost * cost_point).detach().cpu().numpy()
+    rows, cols = linear_sum_assignment(cost)
+    return (torch.as_tensor(rows, device=pred_logits.device, dtype=torch.long),
+            torch.as_tensor(cols, device=pred_logits.device, dtype=torch.long))
+
+
 class SimpleFPN(nn.Module):
     """Three-output FPN at strides 4, 8 and 16 from four backbone levels."""
 
@@ -139,16 +153,9 @@ class P2PNetModel(nn.Module):
         return groups
 
     def _match(self, pred_logits, pred_coords, gt_points, gt_classes):
-        if len(gt_points) == 0:
-            empty = torch.empty(0, dtype=torch.long, device=pred_logits.device)
-            return empty, empty
-        probs = pred_logits.softmax(-1)
-        cost_class = -probs[:, gt_classes]
-        cost_point = torch.cdist(pred_coords, gt_points)
-        cost = (cost_class + self.point_cost * cost_point).detach().cpu().numpy()
-        rows, cols = linear_sum_assignment(cost)
-        return (torch.as_tensor(rows, device=pred_logits.device, dtype=torch.long),
-                torch.as_tensor(cols, device=pred_logits.device, dtype=torch.long))
+        return hungarian_point_match(
+            pred_logits, pred_coords, gt_points, gt_classes, self.point_cost
+        )
 
     def loss(self, batch):
         """Return (total_loss, [cls_loss, reg_loss])."""

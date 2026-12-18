@@ -66,9 +66,14 @@ Measured parameter counts:
   the in-repo standalone trainer.
 - The reproduction gate in plan Section 10.1 compares run A with the released
   `pannuke123` checkpoint. That gate does not apply to the in-repo trainer.
-- The in-repo dataset augmentations differ from `pannuke123.py`. The set is
-  stain jitter, scale, translate, flips and rot90. The released set also has
-  ColorJitter, RandomGridShuffle, ZoomBlur and GaussNoise.
+- The in-repo dataset augmentations differ from `pannuke123.py`.
+  - The released config has operations that the in-repo set lacks. The set is
+    ColorJitter, RandomGridShuffle, Downscale (0.5x, p=0.15), ZoomBlur and
+    GaussNoise.
+  - The released ShiftScaleRotate uses shift 0.3 and scale 0.1 at p=0.5. The
+    in-repo run uses translate 0.1 and scale 0.7 to 1.3. The in-repo translate
+    is weaker. The in-repo scale range is wider.
+  - The in-repo set uses stain jitter, flips and rot90.
 - The model, loss, optimizer, scheduler and EMA match the released recipe.
 
 ### 2.4 Checkpoint selection
