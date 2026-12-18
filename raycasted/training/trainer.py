@@ -278,7 +278,12 @@ class RayCastTrainer:
         return names
 
     def _resolve_save_dir(self) -> Path:
-        """Resolve project/name output directory with Ultralytics-like suffixing."""
+        """Resolve the output directory, reusing the resumed checkpoint's run."""
+        if self.args.resume and isinstance(self.args.model, (str, Path)) and str(self.args.model).endswith('.pt'):
+            ckpt_path = Path(self.args.model).resolve()
+            run_dir = ckpt_path.parent.parent if ckpt_path.parent.name == 'weights' else ckpt_path.parent
+            if run_dir.exists():
+                return run_dir
         root = Path(self.args.project)
         name = self.args.name or 'train'
         if self.args.exist_ok:

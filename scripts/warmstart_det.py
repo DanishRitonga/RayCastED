@@ -1,8 +1,10 @@
 """Warm-start a NuLite-DETR detector from a stripped checkpoint (option B).
 
-`--resume` cannot be used for this: a stripped checkpoint lacks the resume
-schedule, and resume restores the saved `train_args` wholesale (including
-`epochs: 600`), so `--epochs` overrides would be silently ignored.
+`--resume` continues the previous optimizer and schedule. It is not a warm
+start: it restores the saved epoch, best fitness, optimizer, and EMA state,
+but it does not create a fresh cosine schedule over a new `--epochs` horizon.
+Use this script to transfer weights into a new run with a new schedule. The
+source checkpoint is left untouched.
 
 This script instead constructs the trainer directly with an explicit weight
 transfer and a fresh cosine schedule of the requested length. The source
@@ -17,8 +19,6 @@ Usage:
 
 import argparse
 import math
-
-import torch
 
 from raycasted.data.etl.utils import constants as _const
 from raycasted.data.etl.utils.config import ETLConfig
