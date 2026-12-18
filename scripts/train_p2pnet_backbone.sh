@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Train one P2PNet backbone arm for the v3 backbone test on PanNuke r1.
+#
+# Usage:
+#   scripts/train_p2pnet_backbone.sh convnext   # run A, control
+#   scripts/train_p2pnet_backbone.sh fastvit    # run B, treatment
+#
+# The ETL tiles are reused from output/v3/transformed. Both arms use the same
+# recipe; the configs differ only in backbone and FPN input channels.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VARIANT="${1:?usage: $0 convnext|fastvit [extra pipeline args]}"
+shift
+
+case "$VARIANT" in
+  convnext)
+    TRAIN_CONFIG=main/pannuke-p2pnet-convnext.yaml
+    NAME=p2pnet-convnext
+    ;;
+  fastvit)
+    TRAIN_CONFIG=main/pannuke-p2pnet-fastvit.yaml
+    NAME=p2pnet-fastvit
+    ;;
+  *)
+    echo "unknown variant: $VARIANT (use convnext or fastvit)" >&2
+    exit 1
+    ;;
+esac
+
+exec uv run python -m raycasted.pipeline \
+  --config main/pannuke-etl.yaml \
+  --train-config "$TRAIN_CONFIG" \
+  --output output/v3 \
+  --stage train \
+  --epochs 200 \
+  --end 200 \
+  --batch 16 \
+  --device 0 \
+  --name "$NAME" \
+  "$@"
