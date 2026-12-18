@@ -79,6 +79,8 @@ class P2PNetModel(nn.Module):
         dropout: float = 0.1,
         imgsz: int = 256,
         pretrained: bool = True,
+        mean=_IMAGENET_MEAN,
+        std=_IMAGENET_STD,
         eos_coef: float = 0.4,
         point_cost: float = 0.1,
         reg_loss_coef: float = 5e-3,
@@ -102,8 +104,8 @@ class P2PNetModel(nn.Module):
         self.reg_head = _mlp(hidden_dim, hidden_dim, 2, 2, drop=dropout)
         self.cls_head = _mlp(hidden_dim, hidden_dim, 2, self.nc + 1, drop=dropout)
 
-        self.register_buffer('mean', torch.tensor(_IMAGENET_MEAN).view(1, 3, 1, 1))
-        self.register_buffer('std', torch.tensor(_IMAGENET_STD).view(1, 3, 1, 1))
+        self.register_buffer('mean', torch.tensor(tuple(mean), dtype=torch.float).view(1, 3, 1, 1))
+        self.register_buffer('std', torch.tensor(tuple(std), dtype=torch.float).view(1, 3, 1, 1))
 
         self.names = {}
         self.args = None
@@ -200,6 +202,8 @@ def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
         dropout=float(training_config.get('p2pnet_dropout', 0.1)),
         imgsz=imgsz,
         pretrained=bool(training_config.get('p2pnet_pretrained', True)),
+        mean=tuple(training_config.get('p2pnet_mean', _IMAGENET_MEAN)),
+        std=tuple(training_config.get('p2pnet_std', _IMAGENET_STD)),
         eos_coef=float(training_config.get('p2pnet_eos_coef', 0.4)),
         point_cost=float(training_config.get('p2pnet_point_cost', 0.1)),
         reg_loss_coef=float(training_config.get('p2pnet_reg_loss_coef', 5e-3)),

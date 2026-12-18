@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from raycasted.model.p2pnet_model import P2PNetModel, hungarian_point_match
+from raycasted.model.p2pnet_model import P2PNetModel, build_p2pnet, hungarian_point_match
 from raycasted.training.point_validator import PointValidator
 
 
@@ -146,3 +146,23 @@ def test_point_validator_duplicate_and_nms():
     assert metrics['metrics/duplicate'] == pytest.approx(1.0)
     assert metrics['metrics/detF1_nms'] == pytest.approx(1.0)
     assert metrics['metrics/duplicate_nms'] == pytest.approx(0.0)
+
+
+def test_build_p2pnet_normalization_and_forward():
+    """Config normalization reaches the buffers. TinyNeXt runs a forward."""
+    model = build_p2pnet(
+        {
+            'p2pnet_backbone': 'tinynext_s',
+            'p2pnet_in_channels': [32, 64, 96, 192],
+            'p2pnet_pretrained': False,
+            'p2pnet_mean': [0.5, 0.5, 0.5],
+            'p2pnet_std': [0.01, 0.01, 0.01],
+        },
+        nc=2,
+        imgsz=64,
+    )
+    torch.testing.assert_close(model.mean.flatten(), torch.tensor([0.5, 0.5, 0.5]))
+    torch.testing.assert_close(model.std.flatten(), torch.tensor([0.01, 0.01, 0.01]))
+    out = model.eval()(torch.randn(1, 3, 64, 64))
+    assert out['pred_coords'].shape == (1, 64, 2)
+    assert out['pred_logits'].shape == (1, 64, 3)
