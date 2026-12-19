@@ -45,6 +45,29 @@ def hungarian_point_match(pred_logits, pred_coords, gt_points, gt_classes, point
             torch.as_tensor(cols, device=pred_logits.device, dtype=torch.long))
 
 
+def one_to_many_assign(anchors, gt_points, gt_classes, topk, nc):
+    """Assign each GT its topk nearest anchors. The nearest GT wins a conflict.
+
+    Return (target, valid, owner) for one image. ``target`` is the class per
+    anchor with ``nc`` as background. ``valid`` marks assigned anchors.
+    ``owner`` indexes the GT for each anchor.
+    """
+    num_anchors = anchors.shape[0]
+    target = torch.full((num_anchors,), nc, dtype=torch.long, device=anchors.device)
+    if len(gt_points) == 0:
+        empty = torch.zeros(num_anchors, dtype=torch.bool, device=anchors.device)
+        return target, empty, torch.zeros(num_anchors, dtype=torch.long, device=anchors.device)
+    dist = torch.cdist(anchors.float(), gt_points.float())
+    k = min(int(topk), num_anchors)
+    topk_idx = torch.topk(dist, k, dim=0, largest=False).indices
+    candidate = torch.zeros_like(dist, dtype=torch.bool)
+    candidate.scatter_(0, topk_idx, True)
+    min_dist, owner = dist.masked_fill(~candidate, float('inf')).min(dim=1)
+    valid = torch.isfinite(min_dist)
+    target[valid] = gt_classes[owner[valid]]
+    return target, valid, owner
+
+
 class SimpleFPN(nn.Module):
     """Three-output FPN at strides 4, 8 and 16 from four backbone levels."""
 
@@ -69,6 +92,8 @@ class SimpleFPN(nn.Module):
 class P2PNetModel(nn.Module):
     """Deformable proposal-aware P2PNet."""
 
+    aux_one_to_many = False
+
     def __init__(
         self,
         nc: int,
@@ -85,6 +110,9 @@ class P2PNetModel(nn.Module):
         point_cost: float = 0.1,
         reg_loss_coef: float = 5e-3,
         cls_loss_coef: float = 1.0,
+        aux_one_to_many: bool = False,
+        aux_topk: int = 4,
+        aux_weight: float = 0.5,
     ):
         super().__init__()
         self.nc = int(nc)
@@ -96,6 +124,9 @@ class P2PNetModel(nn.Module):
         self.point_cost = float(point_cost)
         self.reg_loss_coef = float(reg_loss_coef)
         self.cls_loss_coef = float(cls_loss_coef)
+        self.aux_one_to_many = bool(aux_one_to_many)
+        self.aux_topk = int(aux_topk)
+        self.aux_weight = float(aux_weight)
 
         self.backbone = timm.create_model(backbone, pretrained=pretrained, features_only=True)
         self.neck = SimpleFPN(in_channels, hidden_dim, num_outs=len(self.strides))
@@ -103,6 +134,12 @@ class P2PNetModel(nn.Module):
         self.conv = nn.Conv2d(hidden_dim * len(self.strides), hidden_dim, 3, padding=1)
         self.reg_head = _mlp(hidden_dim, hidden_dim, 2, 2, drop=dropout)
         self.cls_head = _mlp(hidden_dim, hidden_dim, 2, self.nc + 1, drop=dropout)
+        if self.aux_one_to_many:
+            self.aux_reg_head = _mlp(hidden_dim, hidden_dim, 2, 2, drop=dropout)
+            self.aux_cls_head = _mlp(hidden_dim, hidden_dim, 2, self.nc + 1, drop=dropout)
+        else:
+            self.aux_reg_head = None
+            self.aux_cls_head = None
 
         self.register_buffer('mean', torch.tensor(tuple(mean), dtype=torch.float).view(1, 3, 1, 1))
         self.register_buffer('std', torch.tensor(tuple(std), dtype=torch.float).view(1, 3, 1, 1))
@@ -119,7 +156,7 @@ class P2PNetModel(nn.Module):
         grid = torch.stack(torch.meshgrid(ys, xs, indexing='ij'), dim=-1)
         return grid.unsqueeze(0)
 
-    def forward(self, images: torch.Tensor):
+    def forward(self, images: torch.Tensor, return_aux: bool = False):
         """Return predicted points and class logits for one image batch."""
         x = (images - self.mean) / self.std
         feats = self.neck(self.backbone(x))
@@ -141,7 +178,11 @@ class P2PNetModel(nn.Module):
 
         coords = (deformed + self.reg_head(roi)).flatten(1, 2)
         logits = self.cls_head(roi).flatten(1, 2)
-        return {'pred_coords': coords, 'pred_logits': logits}
+        output = {'pred_coords': coords, 'pred_logits': logits}
+        if return_aux and self.aux_one_to_many:
+            output['aux_coords'] = (deformed + self.aux_reg_head(roi)).flatten(1, 2)
+            output['aux_logits'] = self.aux_cls_head(roi).flatten(1, 2)
+        return output
 
     def _targets(self, batch):
         """Return per-image GT points in pixels and GT classes."""
@@ -160,8 +201,9 @@ class P2PNetModel(nn.Module):
         )
 
     def loss(self, batch):
-        """Return (total_loss, [cls_loss, reg_loss])."""
-        out = self.forward(batch['img'])
+        """Return (total_loss, [cls_loss, reg_loss, aux terms if enabled])."""
+        use_aux = bool(getattr(self, 'aux_one_to_many', False))
+        out = self.forward(batch['img'], return_aux=use_aux)
         pred_logits = out['pred_logits']
         pred_coords = out['pred_coords']
         groups = self._targets(batch)
@@ -173,6 +215,15 @@ class P2PNetModel(nn.Module):
         cls_targets = []
         reg_total = pred_coords.new_zeros(())
         num_points = 0
+        aux_cls_logits = []
+        aux_cls_targets = []
+        aux_reg_total = pred_coords.new_zeros(())
+        aux_num = 0
+        anchors = None
+        if use_aux:
+            _, _, height, width = batch['img'].shape
+            anchors = self._anchors(height, width, pred_logits.device)[0].reshape(-1, 2)
+
         for image_idx, (gt_points, gt_classes) in enumerate(groups):
             logits = pred_logits[image_idx]
             coords = pred_coords[image_idx]
@@ -184,10 +235,30 @@ class P2PNetModel(nn.Module):
             cls_logits.append(logits)
             cls_targets.append(target)
             num_points += len(gt_points)
+            if use_aux:
+                aux_target, valid, owner = one_to_many_assign(
+                    anchors, gt_points, gt_classes, self.aux_topk, self.nc
+                )
+                aux_cls_logits.append(out['aux_logits'][image_idx])
+                aux_cls_targets.append(aux_target)
+                if valid.any():
+                    aux_reg_total = aux_reg_total + F.mse_loss(
+                        out['aux_coords'][image_idx][valid], gt_points[owner[valid]],
+                        reduction='none'
+                    ).sum()
+                aux_num += int(valid.sum())
 
         cls_total = F.cross_entropy(torch.cat(cls_logits, dim=0), torch.cat(cls_targets, dim=0), weight)
         reg_total = reg_total / (num_points + 1e-7)
-        loss_items = torch.stack([self.cls_loss_coef * cls_total, self.reg_loss_coef * reg_total])
+        items = [self.cls_loss_coef * cls_total, self.reg_loss_coef * reg_total]
+        if use_aux:
+            aux_cls_total = F.cross_entropy(
+                torch.cat(aux_cls_logits, dim=0), torch.cat(aux_cls_targets, dim=0), weight
+            )
+            aux_reg_total = aux_reg_total / (aux_num + 1e-7)
+            items.append(self.aux_weight * self.cls_loss_coef * aux_cls_total)
+            items.append(self.aux_weight * self.reg_loss_coef * aux_reg_total)
+        loss_items = torch.stack(items)
         return loss_items.sum(), loss_items
 
 
@@ -208,4 +279,7 @@ def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
         point_cost=float(training_config.get('p2pnet_point_cost', 0.1)),
         reg_loss_coef=float(training_config.get('p2pnet_reg_loss_coef', 5e-3)),
         cls_loss_coef=float(training_config.get('p2pnet_cls_loss_coef', 1.0)),
+        aux_one_to_many=bool(training_config.get('p2pnet_aux_one_to_many', False)),
+        aux_topk=int(training_config.get('p2pnet_aux_topk', 4)),
+        aux_weight=float(training_config.get('p2pnet_aux_weight', 0.5)),
     )

@@ -277,6 +277,8 @@ class RayCastTrainer:
     def _make_loss_names(self):
         """Build loss column names matching model.loss item ordering."""
         if self.training_config.get('architecture') == 'p2pnet':
+            if self.training_config.get('p2pnet_aux_one_to_many'):
+                return ('cls_loss', 'reg_loss', 'aux_cls_loss', 'aux_reg_loss')
             return ('cls_loss', 'reg_loss')
         names = ('cls_loss', 'xy_loss', 'l1_loss', 'piou_loss', 'smooth_loss')
         if float(self.training_config.get('detr_seg_fg_margin_weight', 0.0)) > 0:

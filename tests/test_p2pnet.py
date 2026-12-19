@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from raycasted.model.p2pnet_model import P2PNetModel, build_p2pnet, hungarian_point_match
+from raycasted.model.p2pnet_model import (
+    P2PNetModel,
+    build_p2pnet,
+    hungarian_point_match,
+    one_to_many_assign,
+)
 from raycasted.training.point_validator import PointValidator
 
 
@@ -166,3 +171,68 @@ def test_build_p2pnet_normalization_and_forward():
     out = model.eval()(torch.randn(1, 3, 64, 64))
     assert out['pred_coords'].shape == (1, 64, 2)
     assert out['pred_logits'].shape == (1, 64, 3)
+
+
+def test_one_to_many_assign():
+    """Each GT claims its topk nearest anchors."""
+    anchors = torch.tensor([[0., 0.], [10., 0.], [0., 10.], [10., 10.]])
+    gt_points = torch.tensor([[1., 1.], [9., 9.]])
+    gt_classes = torch.tensor([0, 1])
+    target, valid, owner = one_to_many_assign(anchors, gt_points, gt_classes, topk=1, nc=3)
+    assert target.tolist() == [0, 3, 3, 1]
+    assert owner[valid].tolist() == [0, 1]
+
+
+def test_one_to_many_conflict_keeps_nearest_gt():
+    """The nearest GT wins an anchor conflict."""
+    anchors = torch.zeros(1, 2)
+    gt_points = torch.tensor([[1., 1.], [2., 2.]])
+    gt_classes = torch.tensor([0, 1])
+    target, valid, _ = one_to_many_assign(anchors, gt_points, gt_classes, topk=1, nc=3)
+    assert target.tolist() == [0]
+    assert valid.tolist() == [True]
+
+
+def test_aux_one_to_many_loss():
+    """Aux heads add two loss terms and leave forward outputs unchanged."""
+    model = build_p2pnet(
+        {
+            'p2pnet_backbone': 'tinynext_s',
+            'p2pnet_in_channels': [32, 64, 96, 192],
+            'p2pnet_pretrained': False,
+            'p2pnet_aux_one_to_many': True,
+            'p2pnet_aux_topk': 4,
+            'p2pnet_aux_weight': 0.5,
+        },
+        nc=2,
+        imgsz=64,
+    )
+    assert model.aux_cls_head is not None
+    batch = {
+        'img': torch.randn(1, 3, 64, 64),
+        'batch_idx': torch.tensor([0., 0.]),
+        'cls': torch.tensor([0., 1.]),
+        'bboxes': torch.tensor([[0.5, 0.5], [0.2, 0.3]]),
+    }
+    model.eval()
+    out = model(batch['img'])
+    assert 'aux_logits' not in out
+    loss, items = model.loss(batch)
+    assert items.shape == (4,)
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert model.aux_cls_head[0].weight.grad is not None
+
+    plain = build_p2pnet(
+        {
+            'p2pnet_backbone': 'tinynext_s',
+            'p2pnet_in_channels': [32, 64, 96, 192],
+            'p2pnet_pretrained': False,
+        },
+        nc=2,
+        imgsz=64,
+    )
+    assert plain.aux_cls_head is None
+    plain.eval()
+    _, plain_items = plain.loss(batch)
+    assert plain_items.shape == (2,)
