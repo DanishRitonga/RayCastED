@@ -6,15 +6,24 @@
 #   scripts/train_p2pnet_backbone.sh fastvit    # run B, treatment
 #   scripts/train_p2pnet_backbone.sh tinyvit    # Small alternative
 #   scripts/train_p2pnet_backbone.sh tinynext   # Smallest alternative
+#   scripts/train_p2pnet_backbone.sh fastvit 43 # second seed
 #
 # The ETL tiles are reused from output/v3/transformed. Both arms use the same
-# recipe; the configs differ only in backbone and FPN input channels.
+# recipe; the configs differ only in backbone and FPN input channels. An
+# optional numeric seed appends -seed<seed> to the run name and overrides
+# training.seed.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VARIANT="${1:?usage: $0 convnext|fastvit [extra pipeline args]}"
+VARIANT="${1:?usage: $0 convnext|fastvit|tinyvit|tinynext [seed] [extra pipeline args]}"
 shift
+
+SEED=""
+if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
+  SEED="$1"
+  shift
+fi
 
 case "$VARIANT" in
   convnext)
@@ -39,6 +48,12 @@ case "$VARIANT" in
     ;;
 esac
 
+EXTRA=()
+if [ -n "$SEED" ]; then
+  NAME="${NAME}-seed${SEED}"
+  EXTRA=(--seed "$SEED")
+fi
+
 exec uv run python -m raycasted.pipeline \
   --config main/pannuke-etl.yaml \
   --train-config "$TRAIN_CONFIG" \
@@ -49,4 +64,5 @@ exec uv run python -m raycasted.pipeline \
   --batch 16 \
   --device 0 \
   --name "$NAME" \
+  "${EXTRA[@]}" \
   "$@"

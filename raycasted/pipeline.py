@@ -302,6 +302,7 @@ def main():  # noqa: D103
     parser.add_argument('--device', default='', help='Device (cpu, 0, 0,1)')
     parser.add_argument('--workers', type=int, default=8, help='DataLoader workers')
     parser.add_argument('--lr0', type=float, default=None, help='Initial learning rate')
+    parser.add_argument('--seed', type=int, default=None, help='Random seed override')
     parser.add_argument('--project', default=None, help='Project directory for saves')
     parser.add_argument('--name', default=None, help='Experiment name')
     parser.add_argument('--train-config', default=None,
@@ -347,6 +348,8 @@ def main():  # noqa: D103
         training_overrides['device'] = args.device
     if args.lr0 is not None:
         training_overrides['lr0'] = args.lr0
+    if args.seed is not None:
+        training_overrides['seed'] = args.seed
     if args.project:
         training_overrides['project'] = args.project
     if args.name:
