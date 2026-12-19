@@ -136,6 +136,8 @@ class P2PNetModel(nn.Module):
         self.progloss_o2o = tuple(float(value) for value in progloss_o2o)
         self.progloss_o2m = tuple(float(value) for value in progloss_o2m)
         self.progress = 0.0
+        if self.progloss and not self.aux_one_to_many:
+            raise ValueError('ProgLoss requires aux_one_to_many=True')
 
         self.backbone = timm.create_model(backbone, pretrained=pretrained, features_only=True)
         self.neck = SimpleFPN(in_channels, hidden_dim, num_outs=len(self.strides))
@@ -261,7 +263,7 @@ class P2PNetModel(nn.Module):
                     ).sum()
                 aux_num += int(valid.sum())
 
-        use_progloss = bool(getattr(self, 'progloss', False))
+        use_progloss = bool(getattr(self, 'progloss', False)) and use_aux
         if use_progloss:
             progress = float(getattr(self, 'progress', 0.0))
             o2o_start, o2o_end = self.progloss_o2o

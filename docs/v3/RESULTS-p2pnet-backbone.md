@@ -221,7 +221,8 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 - The fixed-weight FastViT aux arm finished at fold-3 `best.pt` 0.8170 against
   the control 0.8256. The delta is -0.0086, in the unclear band. The duplicate
   rate is 0.0378 against the cap 0.0528. The ProgLoss variant is pre-registered
-  in `PLAN.md` Section 12.5.
+  in `PLAN.md` Section 12.5. It bundles the schedule with the aux-CE topk scale,
+  so a result attributes to the bundle.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 

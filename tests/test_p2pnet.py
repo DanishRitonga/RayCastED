@@ -277,3 +277,17 @@ def test_progloss_schedule_and_aux_norm():
     torch.testing.assert_close(late[0], 0.9 * raw[0])
     torch.testing.assert_close(late[2], 0.1 * raw[2] / 4)
     torch.testing.assert_close(late[3], 0.1 * raw[3])
+
+
+def test_progloss_requires_aux_head():
+    """ProgLoss cannot run without the auxiliary one-to-many head."""
+    with pytest.raises(ValueError):
+        P2PNetModel(
+            nc=2,
+            backbone='tinynext_s',
+            in_channels=(32, 64, 96, 192),
+            pretrained=False,
+            imgsz=64,
+            aux_one_to_many=False,
+            progloss=True,
+        )
