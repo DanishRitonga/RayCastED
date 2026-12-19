@@ -638,6 +638,7 @@ class RayCastTrainer:
                 save_dir=self.save_dir,
                 args=self.args,
                 val_parquet=self.training_config.get('p2pnet_val_parquet'),
+                pq_every=int(self.training_config.get('p2pnet_pq_every', 1) or 1),
             )
         args_copy = copy.copy(self.args)
         if 'inference_conf' in self.training_config:

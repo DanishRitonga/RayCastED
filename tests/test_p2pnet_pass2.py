@@ -1,5 +1,7 @@
 """Focused tests for the pass-2 point-prompted polygon head."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import torch
 
@@ -171,3 +173,61 @@ def test_validator_reports_bpq_and_mpq(tmp_path, monkeypatch):
     assert metrics['metrics/bPQ'] > 0.5
     assert metrics['metrics/mPQ'] > 0.5
     assert metrics['metrics/bPQ'] == metrics['metrics/mPQ']
+
+
+def test_pq_cadence():
+    """PQ validation runs on epoch 1, every N epochs, and the final epoch."""
+    validator = PointValidator(pq_every=5)
+    assert validator._pq_due(None) is True
+    assert validator._pq_due(SimpleNamespace(epoch=0, epochs=200, end_epoch=None)) is True
+    assert validator._pq_due(SimpleNamespace(epoch=1, epochs=200, end_epoch=None)) is False
+    assert validator._pq_due(SimpleNamespace(epoch=4, epochs=200, end_epoch=None)) is True
+    assert validator._pq_due(SimpleNamespace(epoch=5, epochs=200, end_epoch=None)) is False
+    assert validator._pq_due(SimpleNamespace(epoch=199, epochs=200, end_epoch=None)) is True
+    assert validator._pq_due(SimpleNamespace(epoch=9, epochs=200, end_epoch=10)) is True
+
+
+def test_validator_skips_pq_between_cadence_epochs(tmp_path, monkeypatch):
+    """A non-cadence epoch omits PQ keys so best.pt is not selected on them."""
+    tiles = []
+    for index in range(2):
+        tile = tmp_path / f'tile_roi_{index}.npz'
+        tile.write_bytes(b'')
+        tiles.append(tile)
+    parquet = tmp_path / 'val.parquet'
+    parquet.write_bytes(b'')
+    monkeypatch.setattr(eval_lsp, 'ParquetGT', _FakeGT)
+
+    class _Loader:
+        def __init__(self):
+            self.dataset = type('Dataset', (), {'tile_paths': tiles})()
+            self._batch = {
+                'img': torch.zeros(2, 3, 256, 256),
+                'batch_idx': torch.tensor([0.0, 1.0]),
+                'cls': torch.tensor([0.0, 0.0]),
+                'bboxes': torch.zeros(2, 66),
+            }
+
+        def __len__(self):
+            return 1
+
+        def __iter__(self):
+            yield self._batch
+
+    trainer = SimpleNamespace(
+        ema=None,
+        model=_StubPass2Model(),
+        device=torch.device('cpu'),
+        args=SimpleNamespace(imgsz=256),
+        val_loader=None,
+        epoch=1,
+        epochs=200,
+        end_epoch=None,
+    )
+    validator = PointValidator(_Loader(), val_parquet=str(parquet), pq_every=5)
+    skipped = validator(trainer=trainer)
+    assert 'metrics/bPQ' not in skipped and 'metrics/mPQ' not in skipped
+    trainer.epoch = 4
+    measured = validator(trainer=trainer)
+    assert measured['metrics/bPQ'] > 0.5
+    assert measured['metrics/mPQ'] > 0.5

@@ -4,7 +4,8 @@ Reports argmax-only binary and multiclass F1 plus the duplicate rate. The
 trainer selects ``best.pt`` by the mean of those two F1 values, matching the
 v3 plan. The released 12 px NMS variant is also reported but not used for
 selection. A pass-2 model with a validation parquet also reports per-image-mean
-binary and multiclass PQ using the ``eval_lsp.py`` protocol.
+binary and multiclass PQ using the ``eval_lsp.py`` protocol. The ``pq_every``
+argument limits that readout to selected epochs.
 """
 
 from __future__ import annotations
@@ -25,15 +26,28 @@ def _f1(p: float, r: float) -> float:
 class PointValidator:
     """Aggregate point metrics over the validation loader."""
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, val_parquet=None):
+    def __init__(self, dataloader=None, save_dir=None, args=None, val_parquet=None, pq_every=1):
         self.dataloader = dataloader
         self.save_dir = save_dir
         self.args = args
         self.val_parquet = val_parquet
+        self.pq_every = max(1, int(pq_every))
         self._gt = None
         self._roi_ids = None
         self._rasterize = None
         self._binary_pq = None
+
+    def _pq_due(self, trainer):
+        """Return whether the current epoch computes PQ."""
+        if self.pq_every <= 1 or trainer is None:
+            return True
+        epoch = int(getattr(trainer, 'epoch', 0)) + 1
+        epochs = int(getattr(trainer, 'epochs', 0) or 0)
+        end_epoch = getattr(trainer, 'end_epoch', None)
+        final = (epochs > 0 and epoch >= epochs) or (
+            end_epoch is not None and epoch >= int(end_epoch)
+        )
+        return epoch == 1 or final or epoch % self.pq_every == 0
 
     def _prepare_pq(self, loader):
         """Load the validation parquet and map loader tiles to ROI ids."""
@@ -94,7 +108,11 @@ class PointValidator:
         imgsz = float(trainer.args.imgsz if trainer is not None else 256)
         loader = self.dataloader or trainer.val_loader
         num_classes = int(getattr(model, 'nc', 5))
-        use_pq = bool(getattr(model, 'pass2', False)) and bool(self.val_parquet)
+        use_pq = (
+            bool(getattr(model, 'pass2', False))
+            and bool(self.val_parquet)
+            and self._pq_due(trainer)
+        )
         if use_pq:
             self._prepare_pq(loader)
         pq_state = {'bpq_s': 0.0, 'bpq_n': 0, 'mpq_s': 0.0, 'mpq_n': 0}
