@@ -70,6 +70,37 @@ def test_pass2_loss_and_inference():
     assert int(labels.min()) >= 0 and int(labels.max()) < 2
 
 
+def test_pass2_only_freezes_point_stage():
+    """pass2_only trains only p1_conv and polygon_head."""
+    model = build_p2pnet(
+        {
+            'p2pnet_backbone': 'tinynext_s',
+            'p2pnet_in_channels': [32, 64, 96, 192],
+            'p2pnet_pretrained': False,
+            'p2pnet_pass2': True,
+            'p2pnet_pass2_only': True,
+            'p2pnet_n_rays': 64,
+            'p2pnet_poly_hidden': 64,
+        },
+        nc=2,
+        imgsz=64,
+    )
+    trainable = [name for name, p in model.named_parameters() if p.requires_grad]
+    frozen = [name for name, p in model.named_parameters() if not p.requires_grad]
+    assert trainable and all(
+        name.startswith(('p1_conv.', 'polygon_head.')) for name in trainable
+    )
+    assert any(name.startswith('backbone.') for name in frozen)
+    assert any(name.startswith('cls_head.') for name in frozen)
+    model.eval()
+    loss, _ = model.loss(_batch())
+    loss.backward()
+    assert model.polygon_head.mlp[0].weight.grad is not None
+    assert model.p1_conv.weight.grad is not None
+    assert next(model.cls_head.parameters()).grad is None
+    assert next(model.backbone.parameters()).grad is None
+
+
 def test_pass2_loss_names():
     """Pass 2 adds ray and pIoU loss columns."""
     trainer = RayCastTrainer.__new__(RayCastTrainer)

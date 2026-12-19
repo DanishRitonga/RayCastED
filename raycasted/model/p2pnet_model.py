@@ -196,6 +196,14 @@ class P2PNetModel(nn.Module):
         """Set the fraction of training completed for the ProgLoss schedule."""
         self.progress = 0.0 if epochs <= 1 else min(max(epoch / (epochs - 1), 0.0), 1.0)
 
+    def set_pass2_only(self):
+        """Freeze every parameter except the pass-2 head."""
+        if not self.pass2:
+            raise RuntimeError('set_pass2_only requires pass2=True')
+        for name, param in self.named_parameters():
+            trainable = name.startswith('p1_conv.') or name.startswith('polygon_head.')
+            param.requires_grad_(trainable)
+
     def _anchors(self, height: int, width: int, device) -> torch.Tensor:
         ys = torch.arange(0, height, self.space, device=device) + self.space / 2
         xs = torch.arange(0, width, self.space, device=device) + self.space / 2
@@ -424,7 +432,7 @@ class P2PNetModel(nn.Module):
 
 def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
     """Build the model from a training recipe."""
-    return P2PNetModel(
+    model = P2PNetModel(
         nc=nc,
         backbone=training_config.get('p2pnet_backbone', 'convnext_small'),
         in_channels=tuple(training_config.get('p2pnet_in_channels', (96, 192, 384, 768))),
@@ -451,3 +459,6 @@ def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
         ray_loss_coef=float(training_config.get('p2pnet_ray_loss_coef', 0.05)),
         piou_loss_coef=float(training_config.get('p2pnet_piou_loss_coef', 0.05)),
     )
+    if bool(training_config.get('p2pnet_pass2_only', False)):
+        model.set_pass2_only()
+    return model

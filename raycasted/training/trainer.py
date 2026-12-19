@@ -538,8 +538,11 @@ class RayCastTrainer:
             name, lr, momentum = ('MuSGD', 0.01, 0.9) if iterations > 10000 else ('AdamW', lr_fit, 0.9)
             self.args.warmup_bias_lr = 0.0
         use_muon = name == 'MuSGD'
+        skip_frozen = self.training_config.get('architecture') == 'p2pnet'
         for module_name, module in model.named_modules():
             for param_name, param in module.named_parameters(recurse=False):
+                if skip_frozen and not param.requires_grad:
+                    continue
                 fullname = f'{module_name}.{param_name}' if module_name else param_name
                 if use_muon and param.ndim in (2, 4):
                     g[3][fullname] = param

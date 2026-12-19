@@ -12,6 +12,7 @@
 #   scripts/train_p2pnet_backbone.sh fastvit_prog # aux head with ProgLoss
 #   scripts/train_p2pnet_backbone.sh tinynext_prog # aux head with ProgLoss
 #   scripts/train_p2pnet_backbone.sh fastvit_pass2 # pass 2 polygon head
+#   scripts/train_p2pnet_backbone.sh fastvit_pass2_headonly # frozen point stage, pass-2 head only
 #
 # The ETL tiles are reused from output/v3/transformed. Both arms use the same
 # recipe; the configs differ only in backbone and FPN input channels. An
@@ -31,6 +32,7 @@ if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
 fi
 
 MODEL=""
+EPOCHS=200
 
 case "$VARIANT" in
   convnext)
@@ -70,8 +72,14 @@ case "$VARIANT" in
     MODEL=output/v3/p2pnet-fastvit/weights/best.pt
     NAME=p2pnet-fastvit-pass2
     ;;
+  fastvit_pass2_headonly)
+    TRAIN_CONFIG=main/pannuke-p2pnet-fastvit-pass2-headonly.yaml
+    MODEL=output/v3/p2pnet-fastvit/weights/best.pt
+    NAME=p2pnet-fastvit-pass2-headonly
+    EPOCHS=40
+    ;;
   *)
-    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux, fastvit_prog, tinynext_prog or fastvit_pass2)" >&2
+    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux, fastvit_prog, tinynext_prog, fastvit_pass2 or fastvit_pass2_headonly)" >&2
     exit 1
     ;;
 esac
@@ -92,8 +100,8 @@ exec uv run python -m raycasted.pipeline \
   --train-config "$TRAIN_CONFIG" \
   --output output/v3 \
   --stage train \
-  --epochs 200 \
-  --end 200 \
+  --epochs "$EPOCHS" \
+  --end "$EPOCHS" \
   --batch 16 \
   --device 0 \
   --name "$NAME" \

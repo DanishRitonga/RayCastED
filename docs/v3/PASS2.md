@@ -11,6 +11,9 @@ is set. The metrics use the `eval_lsp.py` protocol.
 The readout runs on the first epoch, each epoch that is a multiple of
 `p2pnet_pq_every`, and the final epoch. The config sets `p2pnet_pq_every` to 5.
 The `best.pt` fitness is the mean of bPQ and mPQ.
+A head-only run freezes the point stage. It trains only `p1_conv` and
+`polygon_head`. The config is `main/pannuke-p2pnet-fastvit-pass2-headonly.yaml`.
+It uses ray and pIoU weights of 0.25 and a learning rate of 5e-4.
 
 ## 1. Scope and goal
 
@@ -214,8 +217,11 @@ and the pass-1 point F1.
 - `raycasted/evals/eval_lsp.py`: v3 inference branch.
 - `main/pannuke-p2pnet-fastvit-pass2.yaml`.
 - `tests/test_p2pnet_pass2.py`.
-- `scripts/train_p2pnet_backbone.sh`: runner case `fastvit_pass2`.
+- `scripts/train_p2pnet_backbone.sh`: runner cases `fastvit_pass2` and
+  `fastvit_pass2_headonly`.
 - `raycasted/training/point_validator.py`: optional per-image bPQ and mPQ.
 - `main/pannuke-p2pnet-fastvit-pass2.yaml`: sets `p2pnet_val_parquet` and
   `p2pnet_pq_every`. It prints bPQ and mPQ in the terminal table. It selects
   `best.pt` by `0.5 * (bPQ + mPQ)`.
+- `main/pannuke-p2pnet-fastvit-pass2-headonly.yaml`: freezes the point stage
+  and trains only the pass-2 head.
