@@ -370,7 +370,12 @@ binary F1 0.8182, duplicate 0.0331. Duplicate cap 0.0431. The bundle and the
 decision rule are the same as for FastViT.
 
 The TinyNeXt arm is pre-registered separately because the backbone dynamics
-differ. Run it after the FastViT result is recorded.
+differ. It ran after the FastViT result was recorded.
+
+The TinyNeXt ProgLoss arm ran. Its fold-3 `best.pt` readout is 0.8135 against
+the control 0.8182. The delta is -0.0047, inside the unclear band. The duplicate
+guard holds, 0.0425 against the cap 0.0431. At `last.pt` the delta is -0.0055
+and the duplicate is 0.0423 against the cap 0.0417, so the guard fails there.
 
 ## 13. Work to write before training
 

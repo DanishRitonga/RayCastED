@@ -189,6 +189,32 @@ Last.pt:
 Both arms lower recall and multiclass F1 against the control. The `prog` arm
 recovers part of the `aux` loss but stays below the control.
 
+### 3.7 TinyNeXt ProgLoss readout
+
+Fold 3, EMA. The control is the TinyNeXt-S seed-42 baseline. `prog` is the
+ProgLoss bundle.
+
+Best.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | control | 0.8795 | 0.7650 | 0.8182 | 0.7014 | 0.6194 | 0.6572 | 0.0331 |
+| argmax | prog | 0.8692 | 0.7645 | 0.8135 | 0.6983 | 0.6120 | 0.6508 | 0.0425 |
+| released | control | 0.9009 | 0.7584 | 0.8236 | 0.7203 | 0.6092 | 0.6594 | 0.0078 |
+| released | prog | 0.8997 | 0.7580 | 0.8228 | 0.7242 | 0.6021 | 0.6553 | 0.0078 |
+
+Last.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | control | 0.8818 | 0.7640 | 0.8187 | 0.7048 | 0.6139 | 0.6552 | 0.0317 |
+| argmax | prog | 0.8683 | 0.7647 | 0.8132 | 0.6947 | 0.6104 | 0.6481 | 0.0423 |
+| released | control | 0.9016 | 0.7575 | 0.8233 | 0.7215 | 0.6048 | 0.6567 | 0.0078 |
+| released | prog | 0.8989 | 0.7583 | 0.8226 | 0.7199 | 0.6014 | 0.6531 | 0.0078 |
+
+The bundle lowers binary and multiclass F1 against the control. The duplicate
+rate is higher. At `last.pt` the duplicate guard fails.
+
 ## 4. Decision
 
 The plan Section 10.2 primary value is argmax-only binary F1 on fold3 with
@@ -231,6 +257,23 @@ and 2.1 times fewer than FastViT-T12. It has higher precision and lower recall
 than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 0.6596 and 0.6557.
 
+### 4.2 Auxiliary-head arms
+
+The Section 12.3 decision rule applies to each bundle.
+
+| arm | delta, best.pt | duplicate, best.pt | cap | guard | outcome |
+|---|---:|---:|---:|---|---|
+| FastViT fixed aux | -0.0086 | 0.0378 | 0.0528 | holds | unclear |
+| FastViT ProgLoss | -0.0060 | 0.0438 | 0.0528 | holds | unclear |
+| TinyNeXt ProgLoss | -0.0047 | 0.0425 | 0.0431 | holds | unclear |
+
+None of the arms passes. The delta is below zero in all three. Adoption requires
+`delta >= +0.010`. The formal unclear rule would call for a seed-43 pair, but the
+negative sign makes adoption unlikely.
+
+At `last.pt` the TinyNeXt ProgLoss duplicate rate is 0.0423 against the cap
+0.0417, so the guard fails there. The `last.pt` delta is -0.0055.
+
 ## 5. Limits and next steps
 
 - Run A has one seed. The second seeds cover run B and run C only. The FastViT
@@ -254,8 +297,12 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 - The FastViT ProgLoss bundle finished at fold-3 `best.pt` 0.8196 against the
   control 0.8256. The delta is -0.0060, in the unclear band. The duplicate rate
   is 0.0438 against the cap 0.0528. The bundle is the schedule plus the aux-CE
-  topk scale, so the result attributes to the bundle. The TinyNeXt ProgLoss arm
-  is pre-registered separately in `PLAN.md` Section 12.5.
+  topk scale, so the result attributes to the bundle.
+- The TinyNeXt ProgLoss bundle finished at fold-3 `best.pt` 0.8135 against the
+  control 0.8182. The delta is -0.0047, in the unclear band. The duplicate rate
+  is 0.0425 against the cap 0.0431, so the guard holds. At `last.pt` the delta
+  is -0.0055 and the duplicate rate is 0.0423 against the cap 0.0417, so the
+  guard fails.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 
@@ -270,6 +317,7 @@ Weights:
 - `output/v3/p2pnet-tinynext-seed43/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit-aux/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit-prog/weights/{best,last}.pt`
+- `output/v3/p2pnet-tinynext-prog/weights/{best,last}.pt`
 
 Evaluation JSON:
 
@@ -287,6 +335,8 @@ Evaluation JSON:
 - `output/v3/eval/p2pnet-fastvit-aux-last.json`
 - `output/v3/eval/p2pnet-fastvit-prog-best.json`
 - `output/v3/eval/p2pnet-fastvit-prog-last.json`
+- `output/v3/eval/p2pnet-tinynext-prog-best.json`
+- `output/v3/eval/p2pnet-tinynext-prog-last.json`
 
 Training:
 
