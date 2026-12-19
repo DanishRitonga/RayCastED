@@ -125,6 +125,40 @@ Fitness is `(detF1 + clsF1) / 2` under argmax-only inference on fold2.
 | released | B | 0.8984 | 0.7653 | 0.8265 | 0.7191 | 0.5932 | 0.6487 | 0.0075 |
 | released | C | 0.9016 | 0.7575 | 0.8233 | 0.7215 | 0.6048 | 0.6567 | 0.0078 |
 
+### 3.4 Second-seed readout
+
+Run B seed 43 and run C seed 43, fold 3, EMA. B43 is run B seed 43. C43 is run C
+seed 43.
+
+Best.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | B43 | 0.8705 | 0.7870 | 0.8266 | 0.6895 | 0.6199 | 0.6525 | 0.0369 |
+| argmax | C43 | 0.8706 | 0.7759 | 0.8205 | 0.7043 | 0.6110 | 0.6516 | 0.0371 |
+| released | B43 | 0.8942 | 0.7801 | 0.8332 | 0.7109 | 0.6117 | 0.6570 | 0.0079 |
+| released | C43 | 0.8942 | 0.7687 | 0.8267 | 0.7246 | 0.6012 | 0.6534 | 0.0083 |
+
+Last.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | B43 | 0.8854 | 0.7668 | 0.8218 | 0.7085 | 0.5978 | 0.6470 | 0.0279 |
+| argmax | C43 | 0.8712 | 0.7760 | 0.8209 | 0.7019 | 0.6124 | 0.6521 | 0.0367 |
+| released | B43 | 0.9015 | 0.7603 | 0.8249 | 0.7233 | 0.5907 | 0.6483 | 0.0073 |
+| released | C43 | 0.8944 | 0.7686 | 0.8268 | 0.7206 | 0.6019 | 0.6533 | 0.0083 |
+
+### 3.5 Seed means
+
+Means are argmax-only binary F1 on fold 3.
+
+| arm | checkpoint | seed 42 | seed 43 | mean | spread |
+|---|---|---:|---:|---:|---:|
+| B FastViT-T12 | best.pt | 0.8256 | 0.8266 | 0.8261 | 0.0010 |
+| C TinyNeXt-S | best.pt | 0.8182 | 0.8205 | 0.8194 | 0.0023 |
+| B FastViT-T12 | last.pt | 0.8233 | 0.8218 | 0.8226 | 0.0015 |
+| C TinyNeXt-S | last.pt | 0.8187 | 0.8209 | 0.8198 | 0.0022 |
+
 ## 4. Decision
 
 The plan Section 10.2 primary value is argmax-only binary F1 on fold3 with
@@ -133,29 +167,34 @@ The plan Section 10.2 primary value is argmax-only binary F1 on fold3 with
 | item | value |
 |---|---:|
 | run A binary F1 | 0.8348 |
-| run B binary F1 | 0.8256 |
-| gap, A minus B | +0.0092 |
+| run B binary F1, seed 42 | 0.8256 |
+| run B binary F1, seed 43 | 0.8266 |
+| run B mean over two seeds | 0.8261 |
+| gap, A minus B mean | +0.0087 |
 | pass band | 0.010 or less |
 | verdict | pass |
 
-FastViT-T12 passes the backbone test. The pass margin is 0.0008. The `last.pt`
-gap is +0.0041. The result is therefore not an artifact of best-checkpoint
+FastViT-T12 passes the backbone test at both seeds and at the two-seed mean.
+The seed-42 gap is +0.0092. The two-seed mean gap is +0.0087. The `last.pt`
+mean gap is +0.0049. The result is therefore not an artifact of best-checkpoint
 selection.
 
-The pass is narrow. These values come from one seed. The plan sets the thresholds
-as a pre-registered choice, not as a measured noise level.
+The pass is narrow. Run A has one seed only. The run B seed spread is 0.0010 at
+`best.pt` and 0.0015 at `last.pt`. The plan sets the thresholds as a
+pre-registered choice, not as a measured noise level.
 
 ### 4.1 TinyNeXt-S arm
 
 The same pass band applies to the comparison with run A.
 
-| checkpoint | A binary F1 | C binary F1 | gap, A minus C | band |
-|---|---:|---:|---:|---|
-| best.pt | 0.8348 | 0.8182 | +0.0165 | unclear |
-| last.pt | 0.8274 | 0.8187 | +0.0088 | pass |
+| checkpoint | A binary F1 | C seed 42 | C seed 43 | C mean | gap, A minus C mean | band |
+|---|---:|---:|---:|---:|---:|---|
+| best.pt | 0.8348 | 0.8182 | 0.8205 | 0.8194 | +0.0154 | unclear |
+| last.pt | 0.8274 | 0.8187 | 0.8209 | 0.8198 | +0.0077 | pass |
 
 TinyNeXt-S is in the unclear band at `best.pt` and in the pass band at
-`last.pt`. Against FastViT-T12 the `best.pt` gap is +0.0074.
+`last.pt` on the two-seed mean. Against FastViT-T12 the `best.pt` mean gap is
++0.0067.
 
 TinyNeXt-S has 4.96 M model parameters. That is 10.8 times fewer than ConvNeXt-S
 and 2.1 times fewer than FastViT-T12. It has higher precision and lower recall
@@ -164,14 +203,15 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 
 ## 5. Limits and next steps
 
-- The primary gap is 0.0008 below the pass boundary. Run both arms with a second
-  seed before a strong claim.
+- Run A has one seed. The second seeds cover run B and run C only. The FastViT
+  mean gap is 0.0013 below the pass boundary.
 - FastViT has higher argmax-only duplicates on `best.pt`, 0.0428 against 0.0340.
   Under NMS it has fewer duplicates, 0.0085 against 0.0103. The extra points are
   close neighbours that NMS removes.
 - FastViT has higher precision and lower recall on `best.pt`.
-- TinyNeXt-S has a checkpoint-sensitive gap: +0.0165 at `best.pt` and +0.0088 at
-  `last.pt`. Its recall is lower than both other arms.
+- TinyNeXt-S has a checkpoint-sensitive gap: +0.0154 at `best.pt` and +0.0077 at
+  `last.pt` on the two-seed mean. Its recall is lower than both other arms.
+- The seed spread is 0.0010 for run B and 0.0023 for run C at `best.pt`.
 - TinyNeXt-S uses timm 1.0.32 and a non-ImageNet normalization. The A and B
   checkpoints still load under 1.0.32, but the training environments differ.
 - This is one rotation. Add r2 and r3 only after the seed check.
@@ -185,6 +225,8 @@ Weights:
 - `output/v3/p2pnet-convnext/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit/weights/{best,last}.pt`
 - `output/v3/p2pnet-tinynext/weights/{best,last}.pt`
+- `output/v3/p2pnet-fastvit-seed43/weights/{best,last}.pt`
+- `output/v3/p2pnet-tinynext-seed43/weights/{best,last}.pt`
 
 Evaluation JSON:
 
@@ -194,6 +236,10 @@ Evaluation JSON:
 - `output/v3/eval/p2pnet-fastvit-last.json`
 - `output/v3/eval/p2pnet-tinynext-best.json`
 - `output/v3/eval/p2pnet-tinynext-last.json`
+- `output/v3/eval/p2pnet-fastvit-seed43-best.json`
+- `output/v3/eval/p2pnet-fastvit-seed43-last.json`
+- `output/v3/eval/p2pnet-tinynext-seed43-best.json`
+- `output/v3/eval/p2pnet-tinynext-seed43-last.json`
 
 Training:
 
@@ -201,6 +247,8 @@ Training:
 scripts/train_p2pnet_backbone.sh convnext
 scripts/train_p2pnet_backbone.sh fastvit
 scripts/train_p2pnet_backbone.sh tinynext
+scripts/train_p2pnet_backbone.sh fastvit 43
+scripts/train_p2pnet_backbone.sh tinynext 43
 ```
 
 Test readout:
@@ -212,7 +260,8 @@ uv run python -m raycasted.evals.eval_p2pnet_test \
   --output output/v3/eval/p2pnet-convnext-best.json
 ```
 
-Use the same command for the FastViT and TinyNeXt arms and for `last.pt`.
+Use the same command for the FastViT and TinyNeXt arms, their `seed43` runs and
+for `last.pt`.
 
 ## 7. References
 
