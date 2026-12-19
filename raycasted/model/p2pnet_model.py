@@ -93,6 +93,8 @@ class P2PNetModel(nn.Module):
     """Deformable proposal-aware P2PNet."""
 
     aux_one_to_many = False
+    progloss = False
+    progress = 0.0
 
     def __init__(
         self,
@@ -113,6 +115,9 @@ class P2PNetModel(nn.Module):
         aux_one_to_many: bool = False,
         aux_topk: int = 4,
         aux_weight: float = 0.5,
+        progloss: bool = False,
+        progloss_o2o=(0.2, 0.9),
+        progloss_o2m=(0.8, 0.1),
     ):
         super().__init__()
         self.nc = int(nc)
@@ -127,6 +132,10 @@ class P2PNetModel(nn.Module):
         self.aux_one_to_many = bool(aux_one_to_many)
         self.aux_topk = int(aux_topk)
         self.aux_weight = float(aux_weight)
+        self.progloss = bool(progloss)
+        self.progloss_o2o = tuple(float(value) for value in progloss_o2o)
+        self.progloss_o2m = tuple(float(value) for value in progloss_o2m)
+        self.progress = 0.0
 
         self.backbone = timm.create_model(backbone, pretrained=pretrained, features_only=True)
         self.neck = SimpleFPN(in_channels, hidden_dim, num_outs=len(self.strides))
@@ -149,6 +158,10 @@ class P2PNetModel(nn.Module):
         self.training_args = {}
         self.yaml = {'nc': self.nc, 'architecture': 'p2pnet', 'backbone': backbone}
         self.stride = torch.tensor(self.strides)
+
+    def set_progress(self, epoch: int, epochs: int):
+        """Set the fraction of training completed for the ProgLoss schedule."""
+        self.progress = 0.0 if epochs <= 1 else min(max(epoch / (epochs - 1), 0.0), 1.0)
 
     def _anchors(self, height: int, width: int, device) -> torch.Tensor:
         ys = torch.arange(0, height, self.space, device=device) + self.space / 2
@@ -248,16 +261,29 @@ class P2PNetModel(nn.Module):
                     ).sum()
                 aux_num += int(valid.sum())
 
+        use_progloss = bool(getattr(self, 'progloss', False))
+        if use_progloss:
+            progress = float(getattr(self, 'progress', 0.0))
+            o2o_start, o2o_end = self.progloss_o2o
+            o2m_start, o2m_end = self.progloss_o2m
+            w_o2o = o2o_start + (o2o_end - o2o_start) * progress
+            w_o2m = o2m_start + (o2m_end - o2m_start) * progress
+        else:
+            w_o2o = 1.0
+            w_o2m = float(getattr(self, 'aux_weight', 0.5))
+
         cls_total = F.cross_entropy(torch.cat(cls_logits, dim=0), torch.cat(cls_targets, dim=0), weight)
         reg_total = reg_total / (num_points + 1e-7)
-        items = [self.cls_loss_coef * cls_total, self.reg_loss_coef * reg_total]
+        items = [w_o2o * self.cls_loss_coef * cls_total, w_o2o * self.reg_loss_coef * reg_total]
         if use_aux:
             aux_cls_total = F.cross_entropy(
                 torch.cat(aux_cls_logits, dim=0), torch.cat(aux_cls_targets, dim=0), weight
             )
+            if use_progloss:
+                aux_cls_total = aux_cls_total / max(int(getattr(self, 'aux_topk', 1)), 1)
             aux_reg_total = aux_reg_total / (aux_num + 1e-7)
-            items.append(self.aux_weight * self.cls_loss_coef * aux_cls_total)
-            items.append(self.aux_weight * self.reg_loss_coef * aux_reg_total)
+            items.append(w_o2m * self.cls_loss_coef * aux_cls_total)
+            items.append(w_o2m * self.reg_loss_coef * aux_reg_total)
         loss_items = torch.stack(items)
         return loss_items.sum(), loss_items
 
@@ -282,4 +308,7 @@ def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
         aux_one_to_many=bool(training_config.get('p2pnet_aux_one_to_many', False)),
         aux_topk=int(training_config.get('p2pnet_aux_topk', 4)),
         aux_weight=float(training_config.get('p2pnet_aux_weight', 0.5)),
+        progloss=bool(training_config.get('p2pnet_progloss', False)),
+        progloss_o2o=tuple(training_config.get('p2pnet_progloss_o2o', (0.2, 0.9))),
+        progloss_o2m=tuple(training_config.get('p2pnet_progloss_o2m', (0.8, 0.1))),
     )

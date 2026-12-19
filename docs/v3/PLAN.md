@@ -323,6 +323,39 @@ argmax-only and released modes.
 - Do not change the main head targets or the matching.
 - Do not mix the aux-arm result with the backbone decision.
 
+### 12.5 ProgLoss variant (FastViT first)
+
+The fixed-weight aux arm of Section 12.3 ran on FastViT-T12 seed 42. Its fold-3
+`best.pt` readout is 0.8170 against the control 0.8256. The delta is -0.0086,
+inside the unclear band. The duplicate guard holds, 0.0378 against the cap
+0.0528.
+
+The new arm tests the ProgLoss schedule on the same two heads. It is a separate
+arm and not a rerun of Section 12.3.
+
+Treatment: `main/pannuke-p2pnet-fastvit-prog.yaml`. Runner case:
+`fastvit_prog`.
+
+The model applies these changes when `p2pnet_progloss` is true:
+
+- The o2o loss weight is 0.2 at the first training epoch and rises linearly to
+  0.9 at the last epoch.
+- The o2m loss weight is 0.8 at the first training epoch and falls linearly to
+  0.1 at the last epoch.
+- The weights update once per epoch from `epoch / (epochs - 1)`.
+- The aux class loss is divided by `p2pnet_aux_topk` (4) before the o2m weight.
+  The aux point loss is not divided.
+- The main head targets, the matching and the inference contract do not change.
+
+Control: FastViT-T12 seed 42 baseline, fold-3 `best.pt` argmax binary F1 0.8256,
+duplicate 0.0428. Duplicate cap 0.0528.
+
+Decision rule: use Section 12.3 with `delta = ProgLoss F1 - control F1`. Adopt
+only if `delta >= +0.010` and the duplicate guard holds. If the unclear band
+triggers a second seed, run seed 43 for the treatment and the control.
+
+Run FastViT first. Run TinyNeXt only if FastViT passes.
+
 ## 13. Work to write before training
 
 | Item | Proposed path | Status |

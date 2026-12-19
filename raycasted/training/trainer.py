@@ -891,6 +891,8 @@ class RayCastTrainer:
                 warnings.simplefilter('ignore')
                 self.scheduler.step()
             self.model.train()
+            if hasattr(self.model, 'set_progress'):
+                self.model.set_progress(epoch, self.epochs)
             self.tloss = None
             self._train_loss_sum = 0.0
             self._train_batches = 0

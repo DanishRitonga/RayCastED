@@ -236,3 +236,44 @@ def test_aux_one_to_many_loss():
     plain.eval()
     _, plain_items = plain.loss(batch)
     assert plain_items.shape == (2,)
+
+
+def test_progloss_schedule_and_aux_norm():
+    """ProgLoss shifts weight from o2m to o2o and normalises aux CE."""
+    model = build_p2pnet(
+        {
+            'p2pnet_backbone': 'tinynext_s',
+            'p2pnet_in_channels': [32, 64, 96, 192],
+            'p2pnet_pretrained': False,
+            'p2pnet_aux_one_to_many': True,
+            'p2pnet_aux_topk': 4,
+            'p2pnet_aux_weight': 1.0,
+            'p2pnet_progloss': True,
+            'p2pnet_progloss_o2o': [0.2, 0.9],
+            'p2pnet_progloss_o2m': [0.8, 0.1],
+        },
+        nc=2,
+        imgsz=64,
+    )
+    assert model.progloss is True
+    batch = {
+        'img': torch.randn(1, 3, 64, 64),
+        'batch_idx': torch.tensor([0., 0.]),
+        'cls': torch.tensor([0., 1.]),
+        'bboxes': torch.tensor([[0.5, 0.5], [0.2, 0.3]]),
+    }
+    model.eval()
+    model.progloss = False
+    _, raw = model.loss(batch)
+    model.progloss = True
+    model.set_progress(0, 200)
+    _, early = model.loss(batch)
+    model.set_progress(199, 200)
+    _, late = model.loss(batch)
+    torch.testing.assert_close(early[0], 0.2 * raw[0])
+    torch.testing.assert_close(early[1], 0.2 * raw[1])
+    torch.testing.assert_close(early[2], 0.8 * raw[2] / 4)
+    torch.testing.assert_close(early[3], 0.8 * raw[3])
+    torch.testing.assert_close(late[0], 0.9 * raw[0])
+    torch.testing.assert_close(late[2], 0.1 * raw[2] / 4)
+    torch.testing.assert_close(late[3], 0.1 * raw[3])

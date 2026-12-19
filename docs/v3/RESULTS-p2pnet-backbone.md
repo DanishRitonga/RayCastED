@@ -218,6 +218,10 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 - The aux one-to-many arm is pre-registered in `PLAN.md` Section 12. The
   controls are FastViT-T12 0.8256 and TinyNeXt-S 0.8182. The duplicate caps are
   0.0528 and 0.0431.
+- The fixed-weight FastViT aux arm finished at fold-3 `best.pt` 0.8170 against
+  the control 0.8256. The delta is -0.0086, in the unclear band. The duplicate
+  rate is 0.0378 against the cap 0.0528. The ProgLoss variant is pre-registered
+  in `PLAN.md` Section 12.5.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 
