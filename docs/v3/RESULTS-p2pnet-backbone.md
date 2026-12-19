@@ -215,6 +215,9 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
 - TinyNeXt-S uses timm 1.0.32 and a non-ImageNet normalization. The A and B
   checkpoints still load under 1.0.32, but the training environments differ.
 - This is one rotation. Add r2 and r3 only after the seed check.
+- The aux one-to-many arm is pre-registered in `PLAN.md` Section 12. The
+  controls are FastViT-T12 0.8256 and TinyNeXt-S 0.8182. The duplicate caps are
+  0.0528 and 0.0431.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 

@@ -240,26 +240,88 @@ The thresholds are a pre-registered choice, not a measured noise level.
 - ResNet-50, the default trunk of the paper. Add it as an extra run only if a
   paper-exact control is required.
 
-## 12. One-to-many training head (after run B)
+## 12. One-to-many auxiliary training head
 
-Run A and run B use the one-to-one head only. After run B confirms the backbone,
-add a one-to-many auxiliary assignment to the point head during training.
-Inference stays one-to-one.
+This section pre-registers the auxiliary one-to-many arm. The runs use the same
+data, recipe and seed 42 as their controls.
 
-Purpose: raise detection recall. One positive anchor per GT is a sparse training
-signal. A one-to-many assignment gives each GT several positive anchors during
-training. The objectness head then sees more positive examples.
+### 12.1 What the arm tests
 
-Constraints:
+The model adds two separate auxiliary MLP heads on the same ROI features:
+`aux_cls_head` and `aux_reg_head`. Each GT assigns its `topk = 4` nearest
+anchors to the auxiliary heads. The nearest GT wins an anchor conflict. The
+auxiliary loss is cross-entropy over all anchors plus MSE on assigned anchors.
+Its weight is 0.5.
+
+The main one-to-one head is unchanged. Its Hungarian targets, class loss and
+point loss are the same as the control. The number of positive targets on the
+main head does not change.
+
+This arm tests whether auxiliary one-to-many supervision improves the shared
+features and the main one-to-one head. It does not test more positives on the
+main head. That is a different variant and needs a separate pre-registration.
+
+Inference is unchanged. The inference contract stays one-to-one. The auxiliary
+heads run only in `loss`.
+
+### 12.2 Arms and controls
+
+| arm | control | treatment | control fold-3 argmax binF1 | control duplicate |
+|---|---|---|---:|---:|
+| V | FastViT-T12 seed 42 | FastViT-T12 aux seed 42 | 0.8256 | 0.0428 |
+| T | TinyNeXt-S seed 42 | TinyNeXt-S aux seed 42 | 0.8182 | 0.0331 |
+
+The controls are the `best.pt` EMA fold-3 readouts in
+`docs/v3/RESULTS-p2pnet-backbone.md`.
+
+Treatment configs:
+
+- `main/pannuke-p2pnet-fastvit-aux.yaml`
+- `main/pannuke-p2pnet-tinynext-aux.yaml`
+
+Runner cases: `fastvit_aux` and `tinynext_aux`.
+
+### 12.3 Decision rule
+
+Primary value: argmax-only binary F1 on fold 3 with `best.pt` (EMA).
+
+Let `delta = aux F1 - control F1`. A positive delta means the auxiliary head
+improves the arm.
+
+| outcome | rule |
+|---|---|
+| pass, adopt the aux head | delta >= +0.010 and the duplicate guard holds |
+| unclear | -0.010 < delta < +0.010 |
+| fail, drop the aux head | delta <= -0.010 or the duplicate guard fails |
+
+The 0.010 threshold is the Section 10.2 threshold. A drop of 0.010 or more is a
+fail for adoption.
+
+On the unclear outcome, run seed 43 for both the treatment and its control.
+Adopt the aux head only if the two-seed mean delta is at least +0.010 and the
+duplicate guard holds.
+
+Duplicate-rate guard: the treatment duplicate rate at `best.pt` must not exceed
+its control by more than 0.010 absolute. The concrete caps are:
+
+| arm | control duplicate | cap |
+|---|---:|---:|
+| V FastViT-T12 | 0.0428 | 0.0528 |
+| T TinyNeXt-S | 0.0331 | 0.0431 |
+
+The duplicate rate is the share of GT points with two or more retained points
+within 12 px. This matches Section 6.2. If the unclear outcome goes to a second
+seed, the two-seed mean duplicate rate must hold the same guard.
+
+Report binary P/R/F1, multiclass P/R/F1 and the duplicate rate for the
+argmax-only and released modes.
+
+### 12.4 Constraints
+
 - The inference contract does not change. A point is retained only when the raw
   argmax selects a nucleus class. There is no NMS.
-- The duplicate rate is the primary guard. More positive anchors can raise the
-  count of duplicate points.
-- Evaluate the one-to-many head against the run B checkpoint on fold 3. Use the
-  argmax-only readout of Section 6.3.
-- Pre-register the same pass, unclear and fail bands as Section 10.2.
-
-This step has its own plan. Do not mix it with the backbone test.
+- Do not change the main head targets or the matching.
+- Do not mix the aux-arm result with the backbone decision.
 
 ## 13. Work to write before training
 
