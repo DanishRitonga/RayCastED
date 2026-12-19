@@ -159,6 +159,36 @@ Means are argmax-only binary F1 on fold 3.
 | B FastViT-T12 | last.pt | 0.8233 | 0.8218 | 0.8226 | 0.0015 |
 | C TinyNeXt-S | last.pt | 0.8187 | 0.8209 | 0.8198 | 0.0022 |
 
+### 3.6 Auxiliary-head readouts
+
+Fold 3, EMA. The control is the FastViT-T12 seed-42 baseline. The `aux` arm is
+the fixed-weight one-to-many head. The `prog` arm is the ProgLoss bundle.
+
+Best.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | control | 0.8598 | 0.7940 | 0.8256 | 0.6793 | 0.6345 | 0.6557 | 0.0428 |
+| argmax | aux | 0.8703 | 0.7698 | 0.8170 | 0.7006 | 0.5976 | 0.6433 | 0.0378 |
+| argmax | prog | 0.8609 | 0.7821 | 0.8196 | 0.6756 | 0.6077 | 0.6394 | 0.0438 |
+| released | control | 0.8882 | 0.7872 | 0.8347 | 0.7033 | 0.6260 | 0.6618 | 0.0085 |
+| released | aux | 0.8963 | 0.7630 | 0.8243 | 0.7241 | 0.5897 | 0.6475 | 0.0071 |
+| released | prog | 0.8917 | 0.7750 | 0.8292 | 0.7022 | 0.5985 | 0.6454 | 0.0078 |
+
+Last.pt:
+
+| mode | arm | bin P | bin R | bin F1 | mcls P | mcls R | mcls F1 | duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| argmax | control | 0.8830 | 0.7712 | 0.8233 | 0.7030 | 0.5991 | 0.6460 | 0.0268 |
+| argmax | aux | 0.8774 | 0.7636 | 0.8165 | 0.7061 | 0.5900 | 0.6406 | 0.0333 |
+| argmax | prog | 0.8771 | 0.7653 | 0.8174 | 0.7029 | 0.5919 | 0.6410 | 0.0344 |
+| released | control | 0.8984 | 0.7653 | 0.8265 | 0.7191 | 0.5932 | 0.6487 | 0.0075 |
+| released | aux | 0.9001 | 0.7573 | 0.8226 | 0.7266 | 0.5825 | 0.6436 | 0.0069 |
+| released | prog | 0.9000 | 0.7589 | 0.8235 | 0.7245 | 0.5848 | 0.6447 | 0.0075 |
+
+Both arms lower recall and multiclass F1 against the control. The `prog` arm
+recovers part of the `aux` loss but stays below the control.
+
 ## 4. Decision
 
 The plan Section 10.2 primary value is argmax-only binary F1 on fold3 with
@@ -238,6 +268,7 @@ Weights:
 - `output/v3/p2pnet-tinynext/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit-seed43/weights/{best,last}.pt`
 - `output/v3/p2pnet-tinynext-seed43/weights/{best,last}.pt`
+- `output/v3/p2pnet-fastvit-aux/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit-prog/weights/{best,last}.pt`
 
 Evaluation JSON:
@@ -252,6 +283,8 @@ Evaluation JSON:
 - `output/v3/eval/p2pnet-fastvit-seed43-last.json`
 - `output/v3/eval/p2pnet-tinynext-seed43-best.json`
 - `output/v3/eval/p2pnet-tinynext-seed43-last.json`
+- `output/v3/eval/p2pnet-fastvit-aux-best.json`
+- `output/v3/eval/p2pnet-fastvit-aux-last.json`
 - `output/v3/eval/p2pnet-fastvit-prog-best.json`
 - `output/v3/eval/p2pnet-fastvit-prog-last.json`
 
@@ -263,6 +296,7 @@ scripts/train_p2pnet_backbone.sh fastvit
 scripts/train_p2pnet_backbone.sh tinynext
 scripts/train_p2pnet_backbone.sh fastvit 43
 scripts/train_p2pnet_backbone.sh tinynext 43
+scripts/train_p2pnet_backbone.sh fastvit_aux
 scripts/train_p2pnet_backbone.sh fastvit_prog
 scripts/train_p2pnet_backbone.sh tinynext_prog
 ```
