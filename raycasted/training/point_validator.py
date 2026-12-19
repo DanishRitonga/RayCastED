@@ -3,10 +3,13 @@
 Reports argmax-only binary and multiclass F1 plus the duplicate rate. The
 trainer selects ``best.pt`` by the mean of those two F1 values, matching the
 v3 plan. The released 12 px NMS variant is also reported but not used for
-selection.
+selection. A pass-2 model with a validation parquet also reports per-image-mean
+binary and multiclass PQ using the ``eval_lsp.py`` protocol.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -22,10 +25,64 @@ def _f1(p: float, r: float) -> float:
 class PointValidator:
     """Aggregate point metrics over the validation loader."""
 
-    def __init__(self, dataloader=None, save_dir=None, args=None):
+    def __init__(self, dataloader=None, save_dir=None, args=None, val_parquet=None):
         self.dataloader = dataloader
         self.save_dir = save_dir
         self.args = args
+        self.val_parquet = val_parquet
+        self._gt = None
+        self._roi_ids = None
+        self._rasterize = None
+        self._binary_pq = None
+
+    def _prepare_pq(self, loader):
+        """Load the validation parquet and map loader tiles to ROI ids."""
+        if self._gt is not None:
+            return
+        from raycasted.evals import eval_lsp
+
+        parquet_path = Path(self.val_parquet)
+        if not parquet_path.exists():
+            raise FileNotFoundError(f'p2pnet_val_parquet not found: {parquet_path}')
+        tile_paths = getattr(loader.dataset, 'tile_paths', None)
+        if tile_paths is None:
+            raise ValueError('Validation PQ needs dataset.tile_paths.')
+        rois = [eval_lsp.roi_id_from_path(tile_path) for tile_path in tile_paths]
+        if any(roi < 0 for roi in rois):
+            raise ValueError('Validation tile names must contain _roi_<id>.')
+        self._gt = eval_lsp.ParquetGT(parquet_path)
+        if len(rois) != len(self._gt):
+            raise ValueError(
+                f'Validation tiles ({len(rois)}) do not match parquet rows ({len(self._gt)}).'
+            )
+        self._roi_ids = rois
+        self._rasterize = eval_lsp.rasterize_polys
+        self._binary_pq = eval_lsp._binary_pq
+
+    def _accumulate_pq(self, state, poly_out, tile_index, imgsz):
+        """Accumulate per-image binary and multiclass PQ for one tile."""
+        size = int(imgsz)
+        polys = poly_out['polys'].detach().cpu().numpy()
+        labels = poly_out['labels'].detach().cpu().numpy().astype(int)
+        if len(polys):
+            pred_masks, pred_labels = self._rasterize(polys, size, size, labels)
+        else:
+            pred_masks, pred_labels = [], np.zeros((0,), dtype=int)
+        gt_masks, gt_labels, _ = self._gt.get(self._roi_ids[tile_index])
+        result = self._binary_pq(pred_masks, gt_masks)
+        if result is not None:
+            state['bpq_s'] += result[2]
+            state['bpq_n'] += 1
+        class_pq = []
+        for cls in sorted({int(c) for c in gt_labels}):
+            pred_cls = [m for m, lbl in zip(pred_masks, pred_labels) if lbl == cls]
+            gt_cls = [m for m, lbl in zip(gt_masks, gt_labels) if lbl == cls]
+            result = self._binary_pq(pred_cls, gt_cls)
+            if result is not None:
+                class_pq.append(result[2])
+        if class_pq:
+            state['mpq_s'] += float(np.mean(class_pq))
+            state['mpq_n'] += 1
 
     @torch.no_grad()
     def __call__(self, trainer=None, model=None, progress=None):
@@ -37,6 +94,11 @@ class PointValidator:
         imgsz = float(trainer.args.imgsz if trainer is not None else 256)
         loader = self.dataloader or trainer.val_loader
         num_classes = int(getattr(model, 'nc', 5))
+        use_pq = bool(getattr(model, 'pass2', False)) and bool(self.val_parquet)
+        if use_pq:
+            self._prepare_pq(loader)
+        pq_state = {'bpq_s': 0.0, 'bpq_n': 0, 'mpq_s': 0.0, 'mpq_n': 0}
+        tile_offset = 0
 
         def _empty():
             return {'det_pred': 0, 'det_gt': 0, 'det_tp': 0,
@@ -67,7 +129,12 @@ class PointValidator:
         total = len(loader)
         for index, batch in enumerate(loader):
             images = batch['img'].to(device)
-            out = model(images)
+            if use_pq:
+                out = model(images, return_features=True)
+                polygons = model.predict_polygons_from_outputs(out)
+            else:
+                out = model(images)
+                polygons = None
             probs = out['pred_logits'].softmax(-1)
             coords = out['pred_coords']
             batch_idx = batch['batch_idx'].long()
@@ -85,6 +152,9 @@ class PointValidator:
                 pred_classes = pred_classes[valid].cpu().numpy()
                 _accumulate(argmax, points, scores, pred_classes, gt_points, gt_classes, num_classes, False)
                 _accumulate(nms, points, scores, pred_classes, gt_points, gt_classes, num_classes, True)
+                if use_pq:
+                    self._accumulate_pq(pq_state, polygons[image_idx], tile_offset + image_idx, imgsz)
+            tile_offset += images.shape[0]
             if progress is not None:
                 progress(index + 1, total)
 
@@ -102,7 +172,7 @@ class PointValidator:
 
         det_p, det_r, det_f1, cls_p, cls_r, cls_f1, dup = _summary(argmax)
         nms_p, nms_r, nms_f1, nms_cp, nms_cr, nms_cf1, nms_dup = _summary(nms)
-        return {
+        metrics = {
             'metrics/detF1': det_f1,
             'metrics/clsF1': cls_f1,
             'metrics/detPrecision': det_p,
@@ -120,3 +190,11 @@ class PointValidator:
             'metrics/clsRecall_nms': nms_cr,
             'metrics/duplicate_nms': nms_dup,
         }
+        if use_pq:
+            metrics['metrics/bPQ'] = (
+                pq_state['bpq_s'] / pq_state['bpq_n'] if pq_state['bpq_n'] else 0.0
+            )
+            metrics['metrics/mPQ'] = (
+                pq_state['mpq_s'] / pq_state['mpq_n'] if pq_state['mpq_n'] else 0.0
+            )
+        return metrics

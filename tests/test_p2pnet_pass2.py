@@ -1,9 +1,13 @@
 """Focused tests for the pass-2 point-prompted polygon head."""
 
+import numpy as np
 import torch
 
+from raycasted.evals import eval_lsp
 from raycasted.model.p2pnet_model import build_p2pnet
 from raycasted.model.polygon_head import sample_patches
+from raycasted.training.point_validator import PointValidator
+from raycasted.training.terminal import COLUMN_SPECS, FITNESS_METRIC_KEYS
 from raycasted.training.trainer import RayCastTrainer
 
 
@@ -85,3 +89,85 @@ def test_pass2_warm_start_from_point_checkpoint():
     pass2_model = _pass2_model()
     missing, _ = pass2_model.load_state_dict(point_model.state_dict(), strict=False)
     assert all('p1_conv' in key or 'polygon_head' in key for key in missing)
+
+
+class _StubPass2Model(torch.nn.Module):
+    pass2 = True
+    nc = 1
+
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.zeros(1))
+
+    def forward(self, images, return_features=False):
+        batch = images.shape[0]
+        coords = torch.tensor([[128.0, 128.0]]).expand(batch, -1, -1)
+        logits = torch.tensor([[[2.0, 0.0]]]).expand(batch, -1, -1)
+        return {'pred_coords': coords, 'pred_logits': logits}
+
+    def predict_polygons_from_outputs(self, out):
+        batch = out['pred_coords'].shape[0]
+        polys = torch.cat(
+            [torch.tensor([[128.0, 128.0]]), torch.full((1, 8), 28.0)], dim=1
+        )
+        return [
+            {
+                'polys': polys,
+                'labels': torch.zeros(1, dtype=torch.long),
+                'scores': torch.ones(1),
+            }
+            for _ in range(batch)
+        ]
+
+
+class _FakeGT:
+    def __init__(self, path):
+        mask = np.zeros((256, 256), dtype=bool)
+        mask[100:156, 100:156] = True
+        self._sample = ([mask], np.asarray([0], dtype=int), 0)
+
+    def __len__(self):
+        return 2
+
+    def get(self, roi_id):
+        return self._sample
+
+
+def test_terminal_has_pq_columns():
+    """The terminal exposes the mPQ column and fitness key."""
+    assert COLUMN_SPECS['mPQ'][0] == 'metrics/mPQ'
+    assert FITNESS_METRIC_KEYS['mPQ'] == 'metrics/mPQ'
+
+
+def test_validator_reports_bpq_and_mpq(tmp_path, monkeypatch):
+    """A pass-2 validation epoch returns per-image bPQ and mPQ."""
+    tiles = []
+    for index in range(2):
+        tile = tmp_path / f'tile_roi_{index}.npz'
+        tile.write_bytes(b'')
+        tiles.append(tile)
+    parquet = tmp_path / 'val.parquet'
+    parquet.write_bytes(b'')
+    monkeypatch.setattr(eval_lsp, 'ParquetGT', _FakeGT)
+
+    class _Loader:
+        def __init__(self):
+            self.dataset = type('Dataset', (), {'tile_paths': tiles})()
+            self._batch = {
+                'img': torch.zeros(2, 3, 256, 256),
+                'batch_idx': torch.tensor([0.0, 1.0]),
+                'cls': torch.tensor([0.0, 0.0]),
+                'bboxes': torch.zeros(2, 66),
+            }
+
+        def __len__(self):
+            return 1
+
+        def __iter__(self):
+            yield self._batch
+
+    validator = PointValidator(_Loader(), val_parquet=str(parquet))
+    metrics = validator(model=_StubPass2Model())
+    assert metrics['metrics/bPQ'] > 0.5
+    assert metrics['metrics/mPQ'] > 0.5
+    assert metrics['metrics/bPQ'] == metrics['metrics/mPQ']

@@ -380,13 +380,17 @@ class P2PNetModel(nn.Module):
         if not self.pass2:
             raise RuntimeError('predict_polygons requires pass2=True')
         out = self.forward(images, return_features=True)
+        return self.predict_polygons_from_outputs(out)
+
+    def predict_polygons_from_outputs(self, out: dict):
+        """Return per-image polygons from a return_features=True forward output."""
         pred_coords = out['pred_coords']
         pred_logits = out['pred_logits']
         feats = out['feats']
         p1 = out['p1']
         roi_flat = out['roi_flat']
         results = []
-        for image_idx in range(images.shape[0]):
+        for image_idx in range(pred_coords.shape[0]):
             probs = pred_logits[image_idx].softmax(-1)
             classes = probs.argmax(-1)
             valid = classes < self.nc

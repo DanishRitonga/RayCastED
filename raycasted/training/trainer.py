@@ -633,7 +633,12 @@ class RayCastTrainer:
     def get_validator(self):
         """Build the validator for the configured architecture."""
         if self.training_config.get('architecture') == 'p2pnet':
-            return PointValidator(self.val_loader, save_dir=self.save_dir, args=self.args)
+            return PointValidator(
+                self.val_loader,
+                save_dir=self.save_dir,
+                args=self.args,
+                val_parquet=self.training_config.get('p2pnet_val_parquet'),
+            )
         args_copy = copy.copy(self.args)
         if 'inference_conf' in self.training_config:
             args_copy.conf = self.training_config['inference_conf']

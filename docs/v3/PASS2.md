@@ -6,6 +6,8 @@ Implementation: `raycasted/model/polygon_head.py`, the pass-2 path in
 `P2PNetModel`, config `main/pannuke-p2pnet-fastvit-pass2.yaml`, runner case
 `fastvit_pass2`, the v3 branch in `eval_lsp.py` and `tests/test_p2pnet_pass2.py`.
 The first run keeps dp and the neighbor channel off.
+The pass-2 validation reports per-image bPQ and mPQ when `p2pnet_val_parquet`
+is set. The metrics use the `eval_lsp.py` protocol.
 
 ## 1. Scope and goal
 
@@ -210,3 +212,6 @@ and the pass-1 point F1.
 - `main/pannuke-p2pnet-fastvit-pass2.yaml`.
 - `tests/test_p2pnet_pass2.py`.
 - `scripts/train_p2pnet_backbone.sh`: runner case `fastvit_pass2`.
+- `raycasted/training/point_validator.py`: optional per-image bPQ and mPQ.
+- `main/pannuke-p2pnet-fastvit-pass2.yaml`: sets `p2pnet_val_parquet` and
+  prints bPQ and mPQ in the terminal table.

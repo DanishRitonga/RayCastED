@@ -12,6 +12,7 @@ DEFAULT_METRICS = ['train_loss', 'bPQ', 'mAP50', 'best_fit', 'time']
 COLUMN_SPECS = {
     'train_loss': ('train_loss', '{:.4f}', 10),
     'bPQ': ('metrics/bPQ', '{:.3f}', 6),
+    'mPQ': ('metrics/mPQ', '{:.3f}', 6),
     'bSQ': ('metrics/bSQ', '{:.3f}', 6),
     'bDQ': ('metrics/bDQ', '{:.3f}', 6),
     'detF1': ('metrics/detF1', '{:.3f}', 6),
@@ -30,6 +31,7 @@ COLUMN_SPECS = {
 
 FITNESS_METRIC_KEYS = {
     'bPQ': 'metrics/bPQ',
+    'mPQ': 'metrics/mPQ',
     'bSQ': 'metrics/bSQ',
     'bDQ': 'metrics/bDQ',
     'detF1': 'metrics/detF1',

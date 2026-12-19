@@ -15,6 +15,7 @@ training:
     p2pnet_poly_hidden: 64
     p2pnet_ray_loss_coef: 0.05
     p2pnet_piou_loss_coef: 0.05
+    p2pnet_val_parquet: raycasted/data/dataset/PanNuke/data/fold2-00000-of-00001.parquet
     p2pnet_ema_decay: 0.99
     p2pnet_milestones: [100]
     p2pnet_gamma: 0.1
@@ -33,7 +34,7 @@ training:
     batch: 16
     imgsz: 256
     terminal:
-      metrics: [detF1, clsF1, duplicate]
+      metrics: [bPQ, mPQ, detF1, clsF1, duplicate]
     fitness_weights:
       detF1: 0.5
       clsF1: 0.5
