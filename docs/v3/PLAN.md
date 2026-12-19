@@ -374,8 +374,9 @@ differ. It ran after the FastViT result was recorded.
 
 The TinyNeXt ProgLoss arm ran. Its fold-3 `best.pt` readout is 0.8135 against
 the control 0.8182. The delta is -0.0047, inside the unclear band. The duplicate
-guard holds, 0.0425 against the cap 0.0431. At `last.pt` the delta is -0.0055
-and the duplicate is 0.0423 against the cap 0.0417, so the guard fails there.
+guard holds, 0.0425 against the cap 0.0431. For `last.pt` only, the delta is
+-0.0055 and the duplicate is 0.0423. That is an unregistered check. The
+pre-registered duplicate guard applies to `best.pt` only.
 
 ## 13. Work to write before training
 

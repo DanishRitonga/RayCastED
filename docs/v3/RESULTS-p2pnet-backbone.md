@@ -213,7 +213,8 @@ Last.pt:
 | released | prog | 0.8989 | 0.7583 | 0.8226 | 0.7199 | 0.6014 | 0.6531 | 0.0078 |
 
 The bundle lowers binary and multiclass F1 against the control. The duplicate
-rate is higher. At `last.pt` the duplicate guard fails.
+rate is higher. The `last.pt` duplicate is 0.0423. That is an unregistered
+check. The pre-registered duplicate guard applies to `best.pt` only.
 
 ## 4. Decision
 
@@ -271,8 +272,9 @@ None of the arms passes. The delta is below zero in all three. Adoption requires
 `delta >= +0.010`. The formal unclear rule would call for a seed-43 pair, but the
 negative sign makes adoption unlikely.
 
-At `last.pt` the TinyNeXt ProgLoss duplicate rate is 0.0423 against the cap
-0.0417, so the guard fails there. The `last.pt` delta is -0.0055.
+At `last.pt` the TinyNeXt ProgLoss duplicate rate is 0.0423 and the delta is
+-0.0055. That is an unregistered secondary check. The pre-registered duplicate
+guard applies to `best.pt` only.
 
 ## 5. Limits and next steps
 
@@ -300,9 +302,9 @@ At `last.pt` the TinyNeXt ProgLoss duplicate rate is 0.0423 against the cap
   topk scale, so the result attributes to the bundle.
 - The TinyNeXt ProgLoss bundle finished at fold-3 `best.pt` 0.8135 against the
   control 0.8182. The delta is -0.0047, in the unclear band. The duplicate rate
-  is 0.0425 against the cap 0.0431, so the guard holds. At `last.pt` the delta
-  is -0.0055 and the duplicate rate is 0.0423 against the cap 0.0417, so the
-  guard fails.
+  is 0.0425 against the cap 0.0431, so the guard holds. The `last.pt` readout is
+  delta -0.0055 and duplicate 0.0423. That is an unregistered check. The
+  pre-registered duplicate guard applies to `best.pt` only.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 
