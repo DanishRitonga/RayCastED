@@ -10,6 +10,7 @@
 #   scripts/train_p2pnet_backbone.sh fastvit_aux   # one-to-many aux head
 #   scripts/train_p2pnet_backbone.sh tinynext_aux # one-to-many aux head
 #   scripts/train_p2pnet_backbone.sh fastvit_prog # aux head with ProgLoss
+#   scripts/train_p2pnet_backbone.sh tinynext_prog # aux head with ProgLoss
 #
 # The ETL tiles are reused from output/v3/transformed. Both arms use the same
 # recipe; the configs differ only in backbone and FPN input channels. An
@@ -57,8 +58,12 @@ case "$VARIANT" in
     TRAIN_CONFIG=main/pannuke-p2pnet-fastvit-prog.yaml
     NAME=p2pnet-fastvit-prog
     ;;
+  tinynext_prog)
+    TRAIN_CONFIG=main/pannuke-p2pnet-tinynext-prog.yaml
+    NAME=p2pnet-tinynext-prog
+    ;;
   *)
-    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux or fastvit_prog)" >&2
+    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux, fastvit_prog or tinynext_prog)" >&2
     exit 1
     ;;
 esac

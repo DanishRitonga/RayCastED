@@ -1,0 +1,54 @@
+training:
+    architecture: p2pnet
+    p2pnet_backbone: tinynext_s.in1k
+    p2pnet_in_channels: [32, 64, 96, 192]
+    p2pnet_mean: [0.5019607843137255, 0.5019607843137255, 0.5019607843137255]
+    p2pnet_std: [0.00392156862745098, 0.00392156862745098, 0.00392156862745098]
+    p2pnet_space: 8
+    p2pnet_hidden_dim: 256
+    p2pnet_dropout: 0.1
+    p2pnet_pretrained: true
+    p2pnet_eos_coef: 0.4
+    p2pnet_point_cost: 0.1
+    p2pnet_reg_loss_coef: 5.0e-3
+    p2pnet_cls_loss_coef: 1.0
+    p2pnet_aux_one_to_many: true
+    p2pnet_aux_topk: 4
+    p2pnet_aux_weight: 1.0
+    p2pnet_progloss: true
+    p2pnet_progloss_o2o: [0.2, 0.9]
+    p2pnet_progloss_o2m: [0.8, 0.1]
+    p2pnet_ema_decay: 0.99
+    p2pnet_milestones: [100]
+    p2pnet_gamma: 0.1
+    optimizer: AdamW
+    lr0: 2.0e-4
+    decay: 1.0e-4
+    nbs: 16
+    momentum: 0.9
+    warmup_epochs: 0
+    cos_lr: false
+    patience: 300
+    clip_grad: 0.1
+    amp: false
+    seed: 42
+    epochs: 200
+    batch: 16
+    imgsz: 256
+    terminal:
+      metrics: [detF1, clsF1, duplicate]
+    fitness_weights:
+      detF1: 0.5
+      clsF1: 0.5
+    stain_jitter: true
+    stain_hsv_h: 0.05
+    stain_hsv_s: 0.3
+    stain_hsv_v: 0.2
+    stain_blur_prob: 0.2
+    stain_blur_sigma: 1.0
+    scale_augment: true
+    scale_range:
+    - 0.7
+    - 1.3
+    translate_augment: true
+    translate_range: 0.1

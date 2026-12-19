@@ -323,12 +323,17 @@ argmax-only and released modes.
 - Do not change the main head targets or the matching.
 - Do not mix the aux-arm result with the backbone decision.
 
-### 12.5 ProgLoss variant (FastViT first)
+### 12.5 ProgLoss variants (FastViT and TinyNeXt)
 
 The fixed-weight aux arm of Section 12.3 ran on FastViT-T12 seed 42. Its fold-3
 `best.pt` readout is 0.8170 against the control 0.8256. The delta is -0.0086,
 inside the unclear band. The duplicate guard holds, 0.0378 against the cap
 0.0528.
+
+The FastViT ProgLoss arm ran as well. Its fold-3 `best.pt` readout is 0.8196
+against the control 0.8256. The delta is -0.0060, inside the unclear band. The
+duplicate guard holds, 0.0438 against the cap 0.0528. The `last.pt` readout is
+0.8174, delta -0.0082.
 
 The new arm tests the ProgLoss schedule plus the aux-CE scale on the same two
 heads. It is a separate arm and not a rerun of Section 12.3.
@@ -359,7 +364,13 @@ Decision rule: use Section 12.3 with `delta = bundle F1 - control F1`. Adopt
 only if `delta >= +0.010` and the duplicate guard holds. If the unclear band
 triggers a second seed, run seed 43 for the treatment and the control.
 
-Run FastViT first. Run TinyNeXt only if FastViT passes.
+TinyNeXt arm: treatment `main/pannuke-p2pnet-tinynext-prog.yaml`, runner case
+`tinynext_prog`. Control: TinyNeXt-S seed 42 baseline, fold-3 `best.pt` argmax
+binary F1 0.8182, duplicate 0.0331. Duplicate cap 0.0431. The bundle and the
+decision rule are the same as for FastViT.
+
+The TinyNeXt arm is pre-registered separately because the backbone dynamics
+differ. Run it after the FastViT result is recorded.
 
 ## 13. Work to write before training
 

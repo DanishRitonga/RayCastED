@@ -220,9 +220,12 @@ than both arms. Its multiclass F1 is close to the other arms, 0.6572 against
   0.0528 and 0.0431.
 - The fixed-weight FastViT aux arm finished at fold-3 `best.pt` 0.8170 against
   the control 0.8256. The delta is -0.0086, in the unclear band. The duplicate
-  rate is 0.0378 against the cap 0.0528. The ProgLoss variant is pre-registered
-  in `PLAN.md` Section 12.5. It bundles the schedule with the aux-CE topk scale,
-  so a result attributes to the bundle.
+  rate is 0.0378 against the cap 0.0528.
+- The FastViT ProgLoss bundle finished at fold-3 `best.pt` 0.8196 against the
+  control 0.8256. The delta is -0.0060, in the unclear band. The duplicate rate
+  is 0.0438 against the cap 0.0528. The bundle is the schedule plus the aux-CE
+  topk scale, so the result attributes to the bundle. The TinyNeXt ProgLoss arm
+  is pre-registered separately in `PLAN.md` Section 12.5.
 - The next design step is v3 pass 2, the point to star-convex polygon head. Run
   it on the chosen backbone.
 
@@ -235,6 +238,7 @@ Weights:
 - `output/v3/p2pnet-tinynext/weights/{best,last}.pt`
 - `output/v3/p2pnet-fastvit-seed43/weights/{best,last}.pt`
 - `output/v3/p2pnet-tinynext-seed43/weights/{best,last}.pt`
+- `output/v3/p2pnet-fastvit-prog/weights/{best,last}.pt`
 
 Evaluation JSON:
 
@@ -248,6 +252,8 @@ Evaluation JSON:
 - `output/v3/eval/p2pnet-fastvit-seed43-last.json`
 - `output/v3/eval/p2pnet-tinynext-seed43-best.json`
 - `output/v3/eval/p2pnet-tinynext-seed43-last.json`
+- `output/v3/eval/p2pnet-fastvit-prog-best.json`
+- `output/v3/eval/p2pnet-fastvit-prog-last.json`
 
 Training:
 
@@ -257,6 +263,8 @@ scripts/train_p2pnet_backbone.sh fastvit
 scripts/train_p2pnet_backbone.sh tinynext
 scripts/train_p2pnet_backbone.sh fastvit 43
 scripts/train_p2pnet_backbone.sh tinynext 43
+scripts/train_p2pnet_backbone.sh fastvit_prog
+scripts/train_p2pnet_backbone.sh tinynext_prog
 ```
 
 Test readout:
@@ -268,8 +276,8 @@ uv run python -m raycasted.evals.eval_p2pnet_test \
   --output output/v3/eval/p2pnet-convnext-best.json
 ```
 
-Use the same command for the FastViT and TinyNeXt arms, their `seed43` runs and
-for `last.pt`.
+Use the same command for the FastViT and TinyNeXt arms, their `seed43` and `prog`
+runs, and for `last.pt`.
 
 ## 7. References
 
