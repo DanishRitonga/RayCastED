@@ -277,9 +277,12 @@ class RayCastTrainer:
     def _make_loss_names(self):
         """Build loss column names matching model.loss item ordering."""
         if self.training_config.get('architecture') == 'p2pnet':
+            names = ['cls_loss', 'reg_loss']
             if self.training_config.get('p2pnet_aux_one_to_many'):
-                return ('cls_loss', 'reg_loss', 'aux_cls_loss', 'aux_reg_loss')
-            return ('cls_loss', 'reg_loss')
+                names += ['aux_cls_loss', 'aux_reg_loss']
+            if self.training_config.get('p2pnet_pass2'):
+                names += ['ray_loss', 'piou_loss']
+            return tuple(names)
         names = ('cls_loss', 'xy_loss', 'l1_loss', 'piou_loss', 'smooth_loss')
         if float(self.training_config.get('detr_seg_fg_margin_weight', 0.0)) > 0:
             names += ('seg_fg_margin_loss',)
@@ -377,7 +380,11 @@ class RayCastTrainer:
         model = build_p2pnet(self.training_config, nc=nc if nc is not None else 5,
                              imgsz=int(self.args.imgsz))
         if isinstance(weights, torch.nn.Module):
-            model.load_state_dict(weights.state_dict())
+            state = weights.state_dict()
+            try:
+                model.load_state_dict(state)
+            except RuntimeError:
+                model.load_state_dict(state, strict=False)
         return model
 
     def _get_nulite_detr_model(self, nc=None, weights=None, verbose: bool = True):

@@ -11,6 +11,7 @@
 #   scripts/train_p2pnet_backbone.sh tinynext_aux # one-to-many aux head
 #   scripts/train_p2pnet_backbone.sh fastvit_prog # aux head with ProgLoss
 #   scripts/train_p2pnet_backbone.sh tinynext_prog # aux head with ProgLoss
+#   scripts/train_p2pnet_backbone.sh fastvit_pass2 # pass 2 polygon head
 #
 # The ETL tiles are reused from output/v3/transformed. Both arms use the same
 # recipe; the configs differ only in backbone and FPN input channels. An
@@ -28,6 +29,8 @@ if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
   SEED="$1"
   shift
 fi
+
+MODEL=""
 
 case "$VARIANT" in
   convnext)
@@ -62,8 +65,13 @@ case "$VARIANT" in
     TRAIN_CONFIG=main/pannuke-p2pnet-tinynext-prog.yaml
     NAME=p2pnet-tinynext-prog
     ;;
+  fastvit_pass2)
+    TRAIN_CONFIG=main/pannuke-p2pnet-fastvit-pass2.yaml
+    MODEL=output/v3/p2pnet-fastvit/weights/best.pt
+    NAME=p2pnet-fastvit-pass2
+    ;;
   *)
-    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux, fastvit_prog or tinynext_prog)" >&2
+    echo "unknown variant: $VARIANT (use convnext, fastvit, tinyvit, tinynext, fastvit_aux, tinynext_aux, fastvit_prog, tinynext_prog or fastvit_pass2)" >&2
     exit 1
     ;;
 esac
@@ -72,6 +80,11 @@ EXTRA=()
 if [ -n "$SEED" ]; then
   NAME="${NAME}-seed${SEED}"
   EXTRA=(--seed "$SEED")
+fi
+
+MODEL_ARGS=()
+if [ -n "$MODEL" ]; then
+  MODEL_ARGS=(--model "$MODEL")
 fi
 
 exec uv run python -m raycasted.pipeline \
@@ -84,5 +97,6 @@ exec uv run python -m raycasted.pipeline \
   --batch 16 \
   --device 0 \
   --name "$NAME" \
+  "${MODEL_ARGS[@]}" \
   "${EXTRA[@]}" \
   "$@"

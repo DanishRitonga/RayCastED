@@ -255,6 +255,25 @@ def run_inference_raw(model, dataloader, device, *, include_queries=False):
     return results
 
 
+def run_inference_raw_v3(model, dataloader, device, *, include_queries=False):
+    """Run a pass-2 P2PNet model and emit pixel polygons per image."""
+    results = []
+    with torch.no_grad():
+        for batch in dataloader:
+            images = batch['img'].to(device)
+            outs = model.predict_polygons(images)
+            for out in outs:
+                polys = out['polys'].detach().cpu().numpy()
+                labels = out['labels'].detach().cpu().numpy()
+                scores = out['scores'].detach().cpu().numpy()
+                result = {'polys': polys, 'labels': labels.astype(int), 'scores': scores}
+                if include_queries:
+                    result['all_polys'] = polys
+                    result['all_logits'] = scores
+                results.append(result)
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Metric accumulation (per-tissue)
 # ---------------------------------------------------------------------------
@@ -501,6 +520,10 @@ def main():
 
     device = torch.device('cuda' if args.device != 'cpu' else 'cpu')
     model = load_model(args.weights, device)
+    if hasattr(model, 'predict_polygons'):
+        ckpt = torch.load(args.weights, map_location=device, weights_only=False)
+        if isinstance(ckpt, dict) and ckpt.get('ema') is not None:
+            model = ckpt['ema'].float().to(device).eval()
     # Older checkpoints predate these optional inference modules. Torch loads
     # their saved object state, rather than calling the current constructor.
     if not hasattr(model, 'oracle_kind'):
@@ -508,7 +531,7 @@ def main():
     if not hasattr(model, 'appearance_head'):
         model.appearance_head = None
     tr = getattr(model, 'training_args', {})
-    crop = int(tr.get('crop_size', 256))
+    crop = int(getattr(model, 'imgsz', tr.get('crop_size', 256)))
 
     # map tile path -> roi id
     tile_paths = sorted(Path(args.data_dir).glob('*.npz'))
@@ -540,6 +563,8 @@ def main():
             }
             for i in range(len(tile_paths))
         ]
+    elif hasattr(model, 'predict_polygons'):
+        preds = run_inference_raw_v3(model, dl, device, include_queries=args.save_predictions is not None)
     else:
         preds = run_inference_raw(model, dl, device, include_queries=args.save_predictions is not None)
     if args.save_predictions is not None:

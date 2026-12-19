@@ -1,6 +1,11 @@
 # v3 pass 2 design: point-prompted star-convex polygons
 
-Status: design plan. Date: 2026-12-19. Not implemented.
+Status: initial version implemented. Date: 2026-12-19.
+
+Implementation: `raycasted/model/polygon_head.py`, the pass-2 path in
+`P2PNetModel`, config `main/pannuke-p2pnet-fastvit-pass2.yaml`, runner case
+`fastvit_pass2`, the v3 branch in `eval_lsp.py` and `tests/test_p2pnet_pass2.py`.
+The first run keeps dp and the neighbor channel off.
 
 ## 1. Scope and goal
 

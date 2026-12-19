@@ -18,6 +18,15 @@ import torch.nn as nn
 import torch.nn.functional as F
 from scipy.optimize import linear_sum_assignment
 
+from raycasted.data.etl.ops.iou import polar_iou_torch
+from raycasted.model.blocks.star_distances_analytical import (
+    _normed_rays_to_vertices,
+    analytical_gt_rays,
+    build_ray_directions,
+)
+from raycasted.model.nulite_detr_loss import _log_space_ray_loss, _points_inside_star
+from raycasted.model.polygon_head import PolygonHead, sample_patches
+
 _IMAGENET_MEAN = (0.485, 0.456, 0.406)
 _IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -95,6 +104,7 @@ class P2PNetModel(nn.Module):
     aux_one_to_many = False
     progloss = False
     progress = 0.0
+    pass2 = False
 
     def __init__(
         self,
@@ -118,6 +128,11 @@ class P2PNetModel(nn.Module):
         progloss: bool = False,
         progloss_o2o=(0.2, 0.9),
         progloss_o2m=(0.8, 0.1),
+        pass2: bool = False,
+        n_rays: int = 64,
+        poly_hidden: int = 64,
+        ray_loss_coef: float = 0.05,
+        piou_loss_coef: float = 0.05,
     ):
         super().__init__()
         self.nc = int(nc)
@@ -136,6 +151,10 @@ class P2PNetModel(nn.Module):
         self.progloss_o2o = tuple(float(value) for value in progloss_o2o)
         self.progloss_o2m = tuple(float(value) for value in progloss_o2m)
         self.progress = 0.0
+        self.pass2 = bool(pass2)
+        self.n_rays = int(n_rays)
+        self.ray_loss_coef = float(ray_loss_coef)
+        self.piou_loss_coef = float(piou_loss_coef)
         if self.progloss and not self.aux_one_to_many:
             raise ValueError('ProgLoss requires aux_one_to_many=True')
 
@@ -151,6 +170,18 @@ class P2PNetModel(nn.Module):
         else:
             self.aux_reg_head = None
             self.aux_cls_head = None
+        if self.pass2:
+            self.p1_conv = nn.Conv2d(hidden_dim, poly_hidden, kernel_size=1)
+            self.polygon_head = PolygonHead(
+                roi_dim=hidden_dim,
+                scale_channels=(poly_hidden, hidden_dim, hidden_dim),
+                patch_channels=int(poly_hidden),
+                out_rays=self.n_rays,
+                dropout=dropout,
+            )
+        else:
+            self.p1_conv = None
+            self.polygon_head = None
 
         self.register_buffer('mean', torch.tensor(tuple(mean), dtype=torch.float).view(1, 3, 1, 1))
         self.register_buffer('std', torch.tensor(tuple(std), dtype=torch.float).view(1, 3, 1, 1))
@@ -171,7 +202,7 @@ class P2PNetModel(nn.Module):
         grid = torch.stack(torch.meshgrid(ys, xs, indexing='ij'), dim=-1)
         return grid.unsqueeze(0)
 
-    def forward(self, images: torch.Tensor, return_aux: bool = False):
+    def forward(self, images: torch.Tensor, return_aux: bool = False, return_features: bool = False):
         """Return predicted points and class logits for one image batch."""
         x = (images - self.mean) / self.std
         feats = self.neck(self.backbone(x))
@@ -197,17 +228,22 @@ class P2PNetModel(nn.Module):
         if return_aux and self.aux_one_to_many:
             output['aux_coords'] = (deformed + self.aux_reg_head(roi)).flatten(1, 2)
             output['aux_logits'] = self.aux_cls_head(roi).flatten(1, 2)
+        if return_features and self.pass2:
+            output['p1'] = self.p1_conv(F.interpolate(feats[0], scale_factor=2, mode='nearest'))
+            output['roi_flat'] = roi.reshape(roi.shape[0], -1, roi.shape[-1])
+            output['feats'] = feats
         return output
 
     def _targets(self, batch):
-        """Return per-image GT points in pixels and GT classes."""
+        """Return per-image GT points, classes and normalized polygons."""
         batch_idx = batch['batch_idx'].long()
         classes = batch['cls'].long()
-        points = batch['bboxes'][:, :2] * float(self.imgsz)
+        bboxes = batch['bboxes']
+        points = bboxes[:, :2] * float(self.imgsz)
         groups = []
         for index in range(int(batch['img'].shape[0])):
             mask = batch_idx == index
-            groups.append((points[mask], classes[mask]))
+            groups.append((points[mask], classes[mask], bboxes[mask]))
         return groups
 
     def _match(self, pred_logits, pred_coords, gt_points, gt_classes):
@@ -218,7 +254,8 @@ class P2PNetModel(nn.Module):
     def loss(self, batch):
         """Return (total_loss, [cls_loss, reg_loss, aux terms if enabled])."""
         use_aux = bool(getattr(self, 'aux_one_to_many', False))
-        out = self.forward(batch['img'], return_aux=use_aux)
+        use_pass2 = bool(getattr(self, 'pass2', False))
+        out = self.forward(batch['img'], return_aux=use_aux, return_features=use_pass2)
         pred_logits = out['pred_logits']
         pred_coords = out['pred_coords']
         groups = self._targets(batch)
@@ -235,11 +272,22 @@ class P2PNetModel(nn.Module):
         aux_reg_total = pred_coords.new_zeros(())
         aux_num = 0
         anchors = None
+        ray_total = pred_coords.new_zeros(())
+        piou_total = pred_coords.new_zeros(())
+        poly_count = 0
+        ray_cos = ray_sin = feats = p1 = roi_flat = None
+        if use_pass2:
+            ray_cos, ray_sin = build_ray_directions(
+                self.n_rays, device=pred_coords.device, dtype=pred_coords.dtype
+            )
+            feats = out['feats']
+            p1 = out['p1']
+            roi_flat = out['roi_flat']
         if use_aux:
             _, _, height, width = batch['img'].shape
             anchors = self._anchors(height, width, pred_logits.device)[0].reshape(-1, 2)
 
-        for image_idx, (gt_points, gt_classes) in enumerate(groups):
+        for image_idx, (gt_points, gt_classes, gt_polys) in enumerate(groups):
             logits = pred_logits[image_idx]
             coords = pred_coords[image_idx]
             target = torch.full((logits.shape[0],), self.nc, dtype=torch.long, device=logits.device)
@@ -247,6 +295,39 @@ class P2PNetModel(nn.Module):
                 rows, cols = self._match(logits, coords, gt_points, gt_classes)
                 target[rows] = gt_classes[cols]
                 reg_total = reg_total + F.mse_loss(coords[rows], gt_points[cols], reduction='none').sum()
+                if use_pass2:
+                    p = coords[rows]
+                    gt_sel = gt_polys[cols]
+                    gt_xy_px = gt_sel[:, :2] * float(self.imgsz)
+                    gt_rays_norm = gt_sel[:, 2:2 + self.n_rays]
+                    gt_vertices = _normed_rays_to_vertices(
+                        gt_xy_px, gt_rays_norm, float(self.imgsz), ray_cos, ray_sin
+                    )
+                    inside = _points_inside_star(
+                        p, gt_xy_px, gt_rays_norm * float(self.imgsz), self.n_rays
+                    ).diagonal()
+                    if inside.any():
+                        p_in = p[inside]
+                        roi_in = roi_flat[image_idx][rows[inside]]
+                        patches = sample_patches(
+                            p_in,
+                            [p1[image_idx:image_idx + 1],
+                             feats[0][image_idx:image_idx + 1],
+                             feats[1][image_idx:image_idx + 1]],
+                            strides=(2, 4, 8),
+                            windows=(32, 16, 8),
+                        )
+                        pred_rays = self.polygon_head(
+                            patches, roi_in, p_in, float(self.imgsz)
+                        )
+                        target_rays = analytical_gt_rays(
+                            p_in.detach(), gt_vertices[inside], ray_cos, ray_sin,
+                            float(self.imgsz),
+                        )
+                        ray_total = ray_total + _log_space_ray_loss(pred_rays, target_rays).mean()
+                        piou = polar_iou_torch(pred_rays, gt_rays_norm[inside])
+                        piou_total = piou_total - torch.log(piou.clamp(min=1e-4)).mean()
+                        poly_count += 1
             cls_logits.append(logits)
             cls_targets.append(target)
             num_points += len(gt_points)
@@ -286,8 +367,55 @@ class P2PNetModel(nn.Module):
             aux_reg_total = aux_reg_total / (aux_num + 1e-7)
             items.append(w_o2m * self.cls_loss_coef * aux_cls_total)
             items.append(w_o2m * self.reg_loss_coef * aux_reg_total)
+        if use_pass2:
+            ray_total = ray_total / max(poly_count, 1)
+            piou_total = piou_total / max(poly_count, 1)
+            items.append(self.ray_loss_coef * ray_total)
+            items.append(self.piou_loss_coef * piou_total)
         loss_items = torch.stack(items)
         return loss_items.sum(), loss_items
+
+    def predict_polygons(self, images: torch.Tensor):
+        """Return per-image polygons in pixels, labels and scores."""
+        if not self.pass2:
+            raise RuntimeError('predict_polygons requires pass2=True')
+        out = self.forward(images, return_features=True)
+        pred_coords = out['pred_coords']
+        pred_logits = out['pred_logits']
+        feats = out['feats']
+        p1 = out['p1']
+        roi_flat = out['roi_flat']
+        results = []
+        for image_idx in range(images.shape[0]):
+            probs = pred_logits[image_idx].softmax(-1)
+            classes = probs.argmax(-1)
+            valid = classes < self.nc
+            idx = valid.nonzero(as_tuple=False).flatten()
+            if len(idx) == 0:
+                results.append({
+                    'polys': pred_coords.new_zeros((0, 2 + self.n_rays)),
+                    'labels': classes.new_zeros((0,)),
+                    'scores': probs.new_zeros((0,)),
+                })
+                continue
+            points = pred_coords[image_idx][idx]
+            roi = roi_flat[image_idx][idx]
+            patches = sample_patches(
+                points,
+                [p1[image_idx:image_idx + 1],
+                 feats[0][image_idx:image_idx + 1],
+                 feats[1][image_idx:image_idx + 1]],
+                strides=(2, 4, 8),
+                windows=(32, 16, 8),
+            )
+            rays = self.polygon_head(patches, roi, points, float(self.imgsz))
+            polys = torch.cat([points, rays * float(self.imgsz)], dim=-1)
+            results.append({
+                'polys': polys,
+                'labels': classes[idx],
+                'scores': probs[idx].max(-1).values,
+            })
+        return results
 
 
 def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
@@ -313,4 +441,9 @@ def build_p2pnet(training_config: dict, nc: int, imgsz: int) -> P2PNetModel:
         progloss=bool(training_config.get('p2pnet_progloss', False)),
         progloss_o2o=tuple(training_config.get('p2pnet_progloss_o2o', (0.2, 0.9))),
         progloss_o2m=tuple(training_config.get('p2pnet_progloss_o2m', (0.8, 0.1))),
+        pass2=bool(training_config.get('p2pnet_pass2', False)),
+        n_rays=int(training_config.get('p2pnet_n_rays', 64)),
+        poly_hidden=int(training_config.get('p2pnet_poly_hidden', 64)),
+        ray_loss_coef=float(training_config.get('p2pnet_ray_loss_coef', 0.05)),
+        piou_loss_coef=float(training_config.get('p2pnet_piou_loss_coef', 0.05)),
     )
